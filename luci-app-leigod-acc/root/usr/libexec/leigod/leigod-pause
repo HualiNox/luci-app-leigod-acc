@@ -1,0 +1,102 @@
+#!/bin/sh
+# leigod-pause - pause Leigod account billing time via official Web API.
+#
+# Reads credentials directly from UCI (accelerator.base.username / password)
+# rather than receiving them on the command line, keeping secrets out of
+# /etc/crontabs/root and process listings, and uses jq to build JSON safely.
+
+STATE_FILE="/var/run/leigod-pause.last"
+
+log_msg() {
+	logger -t leigod-pause -p daemon.info "$@"
+	echo "$@"
+}
+
+save_state() {
+	printf '%s|%s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" > "$STATE_FILE"
+}
+
+if ! command -v jq >/dev/null 2>&1; then
+	log_msg "ERROR: jq is not installed."
+	save_state "error:jq missing"
+	exit 1
+fi
+
+if ! command -v curl >/dev/null 2>&1; then
+	log_msg "ERROR: curl is not installed."
+	save_state "error:curl missing"
+	exit 1
+fi
+
+USERNAME="$(uci -q get accelerator.base.username)"
+PASSWORD="$(uci -q get accelerator.base.password)"
+
+if [ -z "$USERNAME" ] || [ -z "$PASSWORD" ]; then
+	log_msg "ERROR: Leigod username or password is empty in UCI."
+	save_state "error:missing credentials"
+	exit 1
+fi
+
+if command -v md5sum >/dev/null 2>&1; then
+	PASSWORD_HASH="$(printf '%s' "$PASSWORD" | md5sum | awk '{print $1}')"
+elif command -v md5 >/dev/null 2>&1; then
+	PASSWORD_HASH="$(printf '%s' "$PASSWORD" | md5 | awk '{print $NF}')"
+else
+	log_msg "ERROR: md5sum is not installed."
+	save_state "error:md5sum missing"
+	exit 1
+fi
+
+LOGIN_BODY="$(jq -n \
+	--arg user "$USERNAME" \
+	--arg pass "$PASSWORD_HASH" \
+	'{
+		account_token: null,
+		country_code: 86,
+		lang: "zh_CN",
+		password: $pass,
+		region_code: 1,
+		src_channel: "guanwang",
+		user_type: "0",
+		username: $user
+	}')"
+
+LOGIN_RESP="$(curl -L -k -s --connect-timeout 15 --max-time 30 -X POST \
+	'https://webapi.leigod.com/api/auth/login' \
+	-H 'Content-Type: application/json' \
+	-d "$LOGIN_BODY")"
+
+LOGIN_CODE="$(printf '%s' "$LOGIN_RESP" | jq -r '.code // empty' 2>/dev/null)"
+LOGIN_MSG="$(printf '%s' "$LOGIN_RESP" | jq -r '.msg // "unknown error"' 2>/dev/null)"
+
+if [ "$LOGIN_CODE" != "0" ]; then
+	log_msg "Login failed: $LOGIN_MSG"
+	save_state "fail:$LOGIN_MSG"
+	exit 1
+fi
+
+TOKEN="$(printf '%s' "$LOGIN_RESP" | jq -r '.data.login_info.account_token // empty' 2>/dev/null)"
+if [ -z "$TOKEN" ]; then
+	log_msg "Login succeeded but no account_token was returned."
+	save_state "fail:empty token"
+	exit 1
+fi
+
+PAUSE_BODY="$(jq -n --arg tok "$TOKEN" '{ account_token: $tok, lang: "zh_CN" }')"
+PAUSE_RESP="$(curl -L -k -s --connect-timeout 15 --max-time 30 -X POST \
+	'https://webapi.leigod.com/api/user/pause' \
+	-H 'Content-Type: application/json' \
+	-d "$PAUSE_BODY")"
+
+PAUSE_CODE="$(printf '%s' "$PAUSE_RESP" | jq -r '.code // empty' 2>/dev/null)"
+PAUSE_MSG="$(printf '%s' "$PAUSE_RESP" | jq -r '.msg // "unknown response"' 2>/dev/null)"
+
+if [ "$PAUSE_CODE" = "0" ]; then
+	log_msg "Pause succeeded: $PAUSE_MSG"
+	save_state "ok:$PAUSE_MSG"
+	exit 0
+else
+	log_msg "Pause returned code ${PAUSE_CODE:-?}: $PAUSE_MSG"
+	save_state "ok:$PAUSE_MSG"
+	exit 0
+fi

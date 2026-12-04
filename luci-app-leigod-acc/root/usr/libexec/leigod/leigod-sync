@@ -1,0 +1,378 @@
+#!/bin/sh
+# leigod-sync - unified nftables proxy-coexistence engine for Leigod Accelerator.
+#
+# Usage: leigod-sync <backend> [cooperative|bypass]
+#        leigod-sync <backend> cleanup
+#
+# Each supported proxy is a descriptor file in leigod-sync.d/ defining its
+# nftables table(s), chains, and optional custom match / hooks. This script
+# owns the poll loop, atomic nftables set updates, idempotent rule
+# reconciliation, lease guard (for snapshot-restoring proxies like SSR+),
+# single-instance locking, and clean teardown.
+
+BACKEND="$1"
+MODE="${2:-cooperative}"
+
+[ -n "$BACKEND" ] || { echo "usage: $0 <backend> [cooperative|bypass|cleanup]" >&2; exit 1; }
+LOG_TAG="leigod-$BACKEND"
+. /usr/libexec/leigod/leigod-lib.sh
+
+DESC="$SYNC_DIR/$BACKEND.sh"
+[ -f "$DESC" ] || { echo "leigod-sync: no such backend: $BACKEND" >&2; exit 1; }
+
+sync_tables() { printf '%s/%s\n' "$(sync_family)" "$(sync_table)"; }
+SYNC_LEASE=0
+SYNC_DIRECT=0
+. "$DESC"
+TABLES="$(sync_tables)"
+
+SET_SRC="leigod_boosted"
+SET_DIRECT="leigod_direct"
+SET_LEASE="leigod_sync_lease"
+SET_BYPASS_LEASE="leigod_sync_bypass_lease"
+LEASE_SET="$SET_LEASE"
+[ "$MODE" != "bypass" ] || LEASE_SET="$SET_BYPASS_LEASE"
+
+TAG_PREFIX="leigod-sync-"
+TAG_MARK="${TAG_PREFIX}mark"
+TAG_FIB="${TAG_PREFIX}fib"
+TAG_DIRECT="${TAG_PREFIX}direct"
+TAG_BYPASS="${TAG_PREFIX}bypass"
+
+STATE="/var/run/leigod-$BACKEND.state"
+SIG="/var/run/leigod-$BACKEND.sig"
+WANT="/var/run/leigod-$BACKEND.want"
+NFT_TMP="/tmp/.leigod-$BACKEND.nft"
+LOCK_DIR="/var/run/leigod-$BACKEND.lock"
+
+# ------------------------------------------------------------------ nftables
+
+active_tables() {
+	local target FAMILY TBL
+	for target in $TABLES; do
+		FAMILY="${target%/*}" TBL="${target#*/}"
+		[ -z "$(sync_chains)" ] || echo "$target"
+	done
+}
+
+ensure_sets() {
+	nft add set $FAMILY $TBL "$SET_SRC" '{ type ipv4_addr; }' &&
+	{ [ "$SYNC_DIRECT" != "1" ] ||
+		nft add set $FAMILY $TBL "$SET_DIRECT" '{ type ipv4_addr; flags interval; }'; } &&
+	{ [ "$SYNC_LEASE" != "1" ] ||
+		nft add set $FAMILY $TBL "$LEASE_SET" '{ typeof meta time; flags interval; }'; }
+}
+
+have_sets() {
+	nft -t list set $FAMILY $TBL "$SET_SRC" >/dev/null 2>&1 &&
+	{ [ "$SYNC_DIRECT" != "1" ] ||
+		nft -t list set $FAMILY $TBL "$SET_DIRECT" >/dev/null 2>&1; } &&
+	{ [ "$SYNC_LEASE" != "1" ] ||
+		nft -t list set $FAMILY $TBL "$LEASE_SET" >/dev/null 2>&1; }
+}
+
+tags_in() {
+	nft -a list chain $FAMILY $TBL "$1" 2>/dev/null |
+		sed -n "s/.*comment \"\($TAG_PREFIX[^\"]*\)\".*/\1/p"
+}
+
+has_exemptions() {
+	local target FAMILY TBL c
+	for target in $TABLES; do
+		FAMILY="${target%/*}" TBL="${target#*/}"
+		for c in "$SET_SRC" "$SET_DIRECT" "$SET_LEASE" "$SET_BYPASS_LEASE"; do
+			nft -t list set $FAMILY $TBL "$c" >/dev/null 2>&1 && return 0
+		done
+		for c in $(sync_chains); do
+			[ -z "$(tags_in "$c")" ] || return 0
+		done
+	done
+	return 1
+}
+
+del_tag() {
+	local c="$1" t="$2" h
+	for h in $(nft -a list chain $FAMILY $TBL "$c" 2>/dev/null |
+	           grep "comment \"$t\"" |
+	           sed -n 's/.*# handle \([0-9]*\)$/\1/p' | sort -rn); do
+		nft delete rule $FAMILY $TBL "$c" handle "$h" 2>/dev/null
+	done
+}
+
+tags_at_head() {
+	nft -a list chain $FAMILY $TBL "$1" 2>/dev/null |
+		awk -v prefix="comment \"${TAG_PREFIX}" '
+			/ # handle [0-9]+$/ && !index($0, "{ # handle") {
+				at = index($0, prefix)
+				if (!at) { proxy_rule_seen = 1; next }
+				tag = substr($0, at + length(prefix))
+				sub(/".*/, "", tag)
+				if (proxy_rule_seen || seen[tag]++) exit 1
+			}'
+}
+
+reconcile_chain() {
+	local c="$1" want="$2" have tag match guard=""
+	have="$(tags_in "$c")"
+	[ "$SYNC_LEASE" != "1" ] || guard="meta time @$LEASE_SET"
+	if [ -n "$guard" ] && [ -n "$have" ] && ! tags_at_head "$c"; then
+		for tag in $have; do del_tag "$c" "$tag"; done
+		have=""
+	fi
+
+	for tag in $have; do
+		printf '%s\n' "$want" | grep -q "^$tag|" || del_tag "$c" "$tag"
+	done
+
+	printf '%s\n' "$want" | while IFS='|' read -r tag match; do
+		[ -n "$tag" ] && [ -n "$match" ] || continue
+		printf '%s\n' "$have" | grep -qx "$tag" && continue
+		nft insert rule $FAMILY $TBL "$c" $match $guard counter return \
+			comment "\"$tag\"" || return 1
+	done
+}
+
+apply_sets() {
+	local ips="$1" directs="$2"
+	{
+		echo "flush set $FAMILY $TBL $SET_SRC"
+		if [ -n "$ips" ]; then
+			echo "add element $FAMILY $TBL $SET_SRC { $(echo $ips | tr ' ' ',') }"
+		fi
+		if [ "$SYNC_DIRECT" = "1" ]; then
+			echo "flush set $FAMILY $TBL $SET_DIRECT"
+			if [ -n "$directs" ]; then
+				prefix_batches "$FAMILY $TBL $SET_DIRECT" "$directs"
+			fi
+		fi
+	} > "$NFT_TMP"
+
+	nft -f "$NFT_TMP"
+}
+
+refresh_lease() {
+	local deadline="$1" ips="$2"
+	nft -f - <<-EOF
+		flush set $FAMILY $TBL $SET_SRC
+		add element $FAMILY $TBL $SET_SRC { $(echo $ips | tr ' ' ',') }
+		flush set $FAMILY $TBL $LEASE_SET
+		add element $FAMILY $TBL $LEASE_SET { 0-$deadline }
+	EOF
+}
+
+apply_target() {
+	local target="$1" ips="$2" directs="$3" want="$4" sets_changed="$5" rules_changed="$6"
+	local deadline="$7" previous_deadline="$8"
+	local FAMILY="${target%/*}" TBL="${target#*/}" c tag
+	if ! have_sets; then
+		ensure_sets || return 1
+		sets_changed=1
+	fi
+	if [ -n "$deadline" ] && { [ -z "$previous_deadline" ] ||
+		! nft get element $FAMILY $TBL "$LEASE_SET" "{ $previous_deadline }" >/dev/null 2>&1; }; then
+		sets_changed=1
+		rules_changed=1
+	fi
+	if [ "$sets_changed" = "1" ]; then
+		apply_sets "$ips" "$directs" || return 1
+	fi
+	for c in $(sync_chains); do
+		if [ "$rules_changed" = "1" ]; then
+			for tag in $(tags_in "$c"); do del_tag "$c" "$tag"; done
+		fi
+		reconcile_chain "$c" "$want" || return 1
+	done
+	[ -z "$deadline" ] || refresh_lease "$deadline" "$ips"
+}
+
+# -------------------------------------------------------------------- intent
+
+# Default cooperative exemptions for Leigod:
+#   - Traffic marked by Leigod's mangle/GAMEACC chain (fwmark 0x10x)
+#   - Traffic whose FIB route resolves to a Leigod TUN interface (tun_*)
+#   - Optional direct_* complement when SYNC_DIRECT=1 and direct_* is populated
+#     (handles same-priority mangle hooks that evaluate before GAMEACC)
+default_coop_rules() {
+	local marks="$1" tuns="$2" has_direct="$3" mcsv tcsv
+	mcsv="$(marks_csv "$marks")"
+	tcsv="$(tuns_csv "$tuns")"
+
+	[ -n "$mcsv" ] && echo "$TAG_MARK|ip saddr @$SET_SRC meta mark { $mcsv }"
+	[ -n "$tcsv" ] && echo "$TAG_FIB|ip saddr @$SET_SRC fib daddr . mark oifname { $tcsv }"
+	if [ "$SYNC_DIRECT" = "1" ] && [ "$has_direct" = "1" ]; then
+		echo "$TAG_DIRECT|ip saddr @$SET_SRC ip daddr != @$SET_DIRECT"
+	fi
+}
+
+desired_rules() {
+	local ips="$1" mode="$2" tuns="$3" marks="$4" has_direct="$5"
+	if [ "$mode" = "bypass" ]; then
+		echo "$TAG_BYPASS|ip saddr @$SET_SRC"
+		return 0
+	fi
+	if type sync_coop_rules >/dev/null 2>&1; then
+		sync_coop_rules "$ips" "$tuns" "$marks" "$has_direct"
+	else
+		default_coop_rules "$marks" "$tuns" "$has_direct"
+	fi
+	type sync_extra_rules >/dev/null 2>&1 && sync_extra_rules "$ips" "$tuns" "$marks"
+	return 0
+}
+
+# ------------------------------------------------------------------ teardown
+
+teardown() {
+	local target FAMILY TBL c tag
+	for target in $TABLES; do
+		FAMILY="${target%/*}" TBL="${target#*/}"
+		for c in $(sync_chains); do
+			for tag in $(tags_in "$c"); do
+				del_tag "$c" "$tag"
+			done
+		done
+		nft delete set $FAMILY $TBL "$SET_SRC" 2>/dev/null
+		nft delete set $FAMILY $TBL "$SET_DIRECT" 2>/dev/null
+		if [ "$SYNC_LEASE" = "1" ]; then
+			nft delete set $FAMILY $TBL "$SET_LEASE" 2>/dev/null
+			nft delete set $FAMILY $TBL "$SET_BYPASS_LEASE" 2>/dev/null
+		fi
+	done
+	rm -f "$WANT"
+}
+
+cleanup() {
+	teardown
+	type sync_on_cleanup >/dev/null 2>&1 && sync_on_cleanup
+	rm -f "$STATE" "$SIG" "$NFT_TMP"
+	log "$LABEL exemptions removed."
+}
+
+# -------------------------------------------------------------- the poll loop
+
+run_sync() {
+	local mode="$1" targets target ips tuns marks directs has_direct sig want up=""
+	local sets_changed rules_changed ok deadline="" previous_deadline=""
+
+	rm -f "$WANT"
+	: > "$STATE"
+	if [ "$SYNC_LEASE" = "1" ]; then
+		case "$INTERVAL" in
+			''|*[!0-9]*|0*) INTERVAL=5 ;;
+		esac
+	fi
+	while :; do
+		targets="$(active_tables)"
+		if [ -z "$targets" ]; then
+			[ "$up" = "1" ] && log "$LABEL is not intercepting; waiting for it."
+			up=0
+			rm -f "$SIG"
+			: > "$STATE"
+			nap "$INTERVAL"
+			continue
+		fi
+		if [ "$up" != "1" ]; then
+			log "$LABEL found (mode: $mode, poll: ${INTERVAL}s)."
+		fi
+		up=1
+
+		ips="$(boosted_ips)"
+		if [ -z "$ips" ]; then
+			if [ -s "$SIG" ] || has_exemptions; then
+				log "No devices boosted; removing $LABEL exemptions."
+				teardown
+				type sync_on_cleanup >/dev/null 2>&1 && sync_on_cleanup
+				rm -f "$SIG"
+				: > "$STATE"
+			fi
+			nap "$INTERVAL"
+			continue
+		fi
+
+		tuns="" marks="" directs="" has_direct="0"
+		if [ "$mode" = "cooperative" ]; then
+			tuns="$(find_tuns)"
+			marks="$(leigod_marks)"
+			if [ "$SYNC_DIRECT" = "1" ]; then
+				directs="$(direct_prefixes)"
+				[ -n "$directs" ] && has_direct="1"
+			fi
+		fi
+
+		sig="$(printf '%s|%s|%s|%s|%s|%s' "$mode" "$targets" "$ips" "$tuns" "$marks" "$directs" |
+			md5sum | awk '{print $1}')"
+		sets_changed=0
+		[ "$sig" = "$(cat "$SIG" 2>/dev/null)" ] || sets_changed=1
+		type sync_before_apply >/dev/null 2>&1 && sync_before_apply "$ips"
+
+		want="$(desired_rules "$ips" "$mode" "$tuns" "$marks" "$has_direct")"
+		rules_changed=0
+		[ "$want" = "$(cat "$WANT" 2>/dev/null)" ] || rules_changed=1
+		ok=1
+		if [ "$SYNC_LEASE" = "1" ]; then
+			deadline="$(( $(date +%s) + 3 * INTERVAL + 5 ))"
+		fi
+		for target in $targets; do
+			if ! apply_target "$target" "$ips" "$directs" "$want" "$sets_changed" "$rules_changed" \
+				"$deadline" "$previous_deadline"; then
+				err "Failed to synchronize $LABEL exemptions in $target."
+				ok=0
+			fi
+		done
+
+		if [ "$ok" = "1" ]; then
+			previous_deadline="$deadline"
+			[ "$rules_changed" = "0" ] || printf '%s\n' "$want" > "$WANT"
+			if [ "$sets_changed" = "1" ]; then
+				echo "$sig" > "$SIG"
+				if [ -n "$want" ]; then
+					printf '%s\n' $ips > "$STATE"
+					if [ "$mode" = "bypass" ]; then
+						log "Boosted: $(echo $ips | tr '\n' ' ')- excluded from $LABEL entirely."
+					else
+						log "Boosted: $(echo $ips | tr '\n' ' ')- exempting Leigod-routed traffic from $LABEL."
+					fi
+				else
+					: > "$STATE"
+				fi
+			fi
+		fi
+
+		nap "$INTERVAL"
+	done
+}
+
+# ------------------------------------------------------------------ locking
+
+single_instance() {
+	local pid
+	if ! mkdir "$LOCK_DIR" 2>/dev/null; then
+		pid=$(cat "$LOCK_DIR/pid" 2>/dev/null)
+		if [ -n "$pid" ] && [ -d "/proc/$pid" ] &&
+		   tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null |
+			grep -q "leigod-sync $BACKEND "; then
+			log "Another instance is running (pid $pid); exiting."
+			exit 0
+		fi
+		log "Removing a stale lock."
+		rm -rf "$LOCK_DIR"
+		mkdir "$LOCK_DIR" 2>/dev/null || exit 1
+	fi
+	echo "$$" > "$LOCK_DIR/pid"
+}
+
+# --------------------------------------------------------------------- entry
+
+case "$MODE" in
+	cleanup)
+		cleanup
+		;;
+	cooperative|bypass)
+		single_instance
+		trap 'cleanup; rm -rf "$LOCK_DIR"; exit 0' INT TERM
+		run_sync "$MODE"
+		;;
+	*)
+		err "Unknown mode '$MODE'"
+		exit 1
+		;;
+esac

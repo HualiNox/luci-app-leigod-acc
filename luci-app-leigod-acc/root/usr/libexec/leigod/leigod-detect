@@ -1,0 +1,181 @@
+#!/bin/sh
+# leigod-detect - report live Leigod Accelerator & proxy runtime state.
+#
+# Single source of truth shared by the LuCI status panel, leigod-sync and
+# leigod-route-check so UI and coexistence rules never disagree.
+
+BIN_DIR="${BIN_DIR:-/usr/sbin/leigod}"
+FALLBACK_BIN_DIR="${FALLBACK_BIN_DIR:-/var/tmp/leigod}"
+CORE_CONF="/tmp/acc/acc_core_conf.json"
+
+ours=""
+foreign=""
+mode=""
+
+for pid in $(ls -1 /proc 2>/dev/null | grep -E '^[0-9]+$'); do
+	[ -r "/proc/$pid/cmdline" ] || continue
+	exe="$(readlink "/proc/$pid/exe" 2>/dev/null)"
+	exe="${exe% (deleted)}"
+	cmd="$(cat "/proc/$pid/cmdline" 2>/dev/null | tr '\0' ' ')"
+	case "$exe" in
+		*/acc-gw.linux.*|*/acc-gw.router.*)
+			case "$exe" in
+				"$BIN_DIR/"*|"$FALLBACK_BIN_DIR/"*)
+					# Prefer the primary daemon process over forked -r acc / web children
+					if [ -z "$ours" ] || ! echo "$cmd" | grep -qE ' -r (acc|web)'; then
+						ours="$pid"
+					fi
+					;;
+				*)
+					[ -z "$foreign" ] && foreign="$exe (pid $pid)"
+					;;
+			esac
+			;;
+	esac
+done
+
+# Determine active mode from live command line first, then acc_core_conf.json.
+if [ -n "$ours" ] && [ -r "/proc/$ours/cmdline" ]; then
+	cmd="$(tr '\0' ' ' < "/proc/$ours/cmdline" 2>/dev/null)"
+	case "$cmd" in
+		*"--mode tun"*|*"-m tun"*) mode="tun" ;;
+		*) mode="tproxy" ;;
+	esac
+elif [ -s "$CORE_CONF" ] && command -v jq >/dev/null 2>&1; then
+	case "$(jq -r '.acc_mode // empty' "$CORE_CONF" 2>/dev/null)" in
+		1) mode="tun" ;;
+		2) mode="tproxy" ;;
+	esac
+fi
+
+# Local control listener (5588) & cloud heartbeat check
+web_port="0"
+if [ -n "$ours" ]; then
+	if netstat -lnt 2>/dev/null | grep -qE '[:.]5588[[:space:]]'; then
+		web_port="1"
+	elif ss -lnt 2>/dev/null | grep -qE '[:.]5588[[:space:]]'; then
+		web_port="1"
+	fi
+fi
+
+# UPnP daemon check (Leigod mobile app discovers the router via UPnP)
+upnp="0"
+if pgrep miniupnpd >/dev/null 2>&1; then
+	upnp="1"
+fi
+
+# Per-category acceleration state written by acc-gw into /etc/config/accelerator
+cat_phone="$(uci -q get accelerator.Phone.state 2>/dev/null || echo 0)"
+cat_pc="$(uci -q get accelerator.PC.state 2>/dev/null || echo 0)"
+cat_game="$(uci -q get accelerator.Game.state 2>/dev/null || echo 0)"
+cat_unknown="$(uci -q get accelerator.Unknown.state 2>/dev/null || echo 0)"
+[ -z "$cat_phone" ] && cat_phone="0"
+[ -z "$cat_pc" ] && cat_pc="0"
+[ -z "$cat_game" ] && cat_game="0"
+[ -z "$cat_unknown" ] && cat_unknown="0"
+
+# Active Leigod TUN interfaces (tun_PC, tun_Phone, tun_Game, tun_Other, ...)
+tun="$(ip -o link show up 2>/dev/null | awk -F': ' '{print $2}' | cut -d'@' -f1 | \
+	grep -E '^tun_' | tr '\n' ' ')"
+tun="${tun% }"
+
+# Check whether any acceleration session is actually active
+has_active="0"
+if [ "$cat_phone" = "1" ] || [ "$cat_pc" = "1" ] || [ "$cat_game" = "1" ] || [ "$cat_unknown" = "1" ]; then
+	has_active="1"
+elif [ -n "$tun" ]; then
+	has_active="1"
+elif [ -s "$CORE_CONF" ] && command -v jq >/dev/null 2>&1; then
+	cnt="$(jq -r '(.acceleration // []) | length' "$CORE_CONF" 2>/dev/null)"
+	[ -n "$cnt" ] && [ "$cnt" -gt 0 ] 2>/dev/null && has_active="1"
+fi
+
+# Boosted LAN device IPs from Leigod's target_* ipsets (only while running & active)
+boosted=""
+if [ -n "$ours" ] && [ "$has_active" = "1" ] && command -v ipset >/dev/null 2>&1; then
+	boosted="$({
+		for s in target_PC target_Phone target_Game target_Other; do
+			ipset list "$s" 2>/dev/null | awk '
+				/^Members:/ { m = 1; next }
+				m && /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/ { print $1 }
+			'
+		done
+	} | sort -u | tr '\n' ' ')"
+	boosted="${boosted% }"
+fi
+
+# Live fwmarks used by Leigod (read from mangle/GAMEACC and ip rules pointing to tun_*)
+marks=""
+if [ -n "$ours" ]; then
+	marks="$({
+		iptables-save -t mangle 2>/dev/null | awk '
+			/^-A GAMEACC / && /--set-xmark|--set-mark/ {
+				for (i = 1; i <= NF; i++) {
+					if ($i == "--set-xmark" || $i == "--set-mark") {
+						split($(i + 1), a, "/")
+						if (a[1] ~ /^0x[0-9a-fA-F]+$/ || a[1] ~ /^[0-9]+$/) print tolower(a[1])
+					}
+				}
+			}
+		'
+		ip -4 rule show 2>/dev/null | awk '
+			/fwmark/ && /lookup/ {
+				m = ""; t = ""
+				for (i = 1; i <= NF; i++) {
+					if ($i == "fwmark") { split($(i + 1), a, "/"); m = a[1] }
+					if ($i == "lookup") t = $(i + 1)
+				}
+				if (m != "" && t != "") print m, t
+			}
+		' | while read -r fm tbl; do
+			ip -4 route show table "$tbl" 2>/dev/null | grep -q 'dev tun_' && echo "$fm"
+		done
+	} | sort -u | tr '\n' ' ')"
+	marks="${marks% }"
+fi
+
+# --- Proxy interception detection ---
+
+openclash=""
+for pid in $(pgrep clash 2>/dev/null; pgrep mihomo 2>/dev/null); do
+	exe="$(readlink -f "/proc/$pid/exe" 2>/dev/null)"
+	case "$exe" in
+		/etc/openclash/*|/tmp/etc/openclash/*) openclash="$pid"; break ;;
+	esac
+done
+
+nikki=""
+nft list table inet nikki >/dev/null 2>&1 && nikki="1"
+
+homeproxy=""
+ubus call service list '{"name":"homeproxy"}' 2>/dev/null | grep -q '"running": true' && homeproxy="1"
+nft list table inet sing-box >/dev/null 2>&1 && homeproxy="tun"
+
+ssrplus=""
+if [ -f /etc/config/shadowsocksr ] && {
+	nft -t list chain inet ss_spec ss_spec_prerouting >/dev/null 2>&1 ||
+	nft -t list chain ip ss_spec_mangle prerouting >/dev/null 2>&1; }; then
+	ssrplus="1"
+fi
+
+ua3f=""
+nft list table inet UA3F >/dev/null 2>&1 && ua3f="1"
+
+echo "ours=$ours"
+echo "foreign=$foreign"
+echo "mode=$mode"
+echo "web_port=$web_port"
+echo "upnp=$upnp"
+echo "active=$has_active"
+echo "cat_phone=$cat_phone"
+echo "cat_pc=$cat_pc"
+echo "cat_game=$cat_game"
+echo "cat_unknown=$cat_unknown"
+echo "tun=$tun"
+echo "boosted=$boosted"
+echo "marks=$marks"
+echo "openclash=$openclash"
+echo "nikki=$nikki"
+echo "homeproxy=$homeproxy"
+echo "ssrplus=$ssrplus"
+echo "ua3f=$ua3f"

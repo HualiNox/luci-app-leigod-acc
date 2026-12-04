@@ -1,0 +1,86 @@
+#!/bin/sh
+# leigod-watchdog - guard against stale target_*/direct_* ipsets in TUN mode.
+#
+# Upstream acc-gw in TUN mode can fail to clean up target_PC / target_Phone /
+# target_Game / target_Other when a session is stopped from the mobile app
+# ("destroy_common_acc_rules: unknow acc mode:1"). Left behind, mangle/GAMEACC
+# keeps marking outbound packets for that device and routing them into a
+# linkdown tun_* interface, breaking IPv4 connectivity until flushed.
+#
+# Safe trigger: only flushes when BOTH conditions hold across two consecutive
+# checks:
+#   1. No active acceleration session in /tmp/acc/acc_core_conf.json (and no
+#      accelerator.<Cat>.state == 1);
+#   2. No active acc-gw "-r acc" worker and no UP tun_* interface.
+
+LOG_TAG="leigod-watchdog"
+. /usr/libexec/leigod/leigod-lib.sh
+
+CORE_CONF="/tmp/acc/acc_core_conf.json"
+CHECK_INTERVAL=5
+
+has_stale_targets() {
+	local s
+	command -v ipset >/dev/null 2>&1 || return 1
+	for s in target_PC target_Phone target_Game target_Other; do
+		if ipset list "$s" 2>/dev/null | awk '/^Members:/ { m=1; next } m && NF { found=1; exit } END { exit !found }'; then
+			return 0
+		fi
+	done
+	return 1
+}
+
+session_is_idle() {
+	local cat st cnt pid cmd
+	# 1. Check UCI acceleration states
+	for cat in Phone PC Game Unknown; do
+		st="$(uci -q get "accelerator.$cat.state" 2>/dev/null)"
+		[ "$st" = "1" ] && return 1
+	done
+
+	# 2. Check acc_core_conf.json acceleration array
+	if [ -s "$CORE_CONF" ] && command -v jq >/dev/null 2>&1; then
+		cnt="$(jq -r '(.acceleration // []) | length' "$CORE_CONF" 2>/dev/null)"
+		[ -n "$cnt" ] && [ "$cnt" -gt 0 ] 2>/dev/null && return 1
+	fi
+
+	# 3. Check if any tun_* interface is UP
+	if ip -o link show up 2>/dev/null | awk -F': ' '{print $2}' | cut -d'@' -f1 | grep -q '^tun_'; then
+		return 1
+	fi
+
+	# 4. Check if an "-r acc" child worker is still running
+	for pid in $(ls -1 /proc 2>/dev/null | grep -E '^[0-9]+$'); do
+		[ -r "/proc/$pid/cmdline" ] || continue
+		cmd="$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null)"
+		case "$cmd" in
+			*acc-gw*" -r acc"*) return 1 ;;
+		esac
+	done
+
+	return 0
+}
+
+flush_sets() {
+	local s
+	for s in target_PC target_Phone target_Game target_Other direct_PC direct_Phone direct_Game direct_Other; do
+		ipset flush "$s" 2>/dev/null
+	done
+}
+
+trap 'exit 0' INT TERM
+
+streak=0
+while :; do
+	if has_stale_targets && session_is_idle; then
+		streak=$((streak + 1))
+		if [ "$streak" -ge 2 ]; then
+			flush_sets
+			log "Flushed stale Leigod target_*/direct_* ipset entries after idle TUN stop."
+			streak=0
+		fi
+	else
+		streak=0
+	fi
+	nap "$CHECK_INTERVAL"
+done
