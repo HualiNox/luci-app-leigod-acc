@@ -33,10 +33,13 @@ for po in "$SRC"/po/*/leigod.po; do
 done
 
 say "staging files"
-mkdir -p "$TMP/stage"
+mkdir -p "$TMP/stage" "$TMP/stage/tmp"
 cp -a "$SRC/root/." "$TMP/stage/"
-# Preserve the router's existing /etc/config/accelerator
-rm -f "$TMP/stage/etc/config/accelerator"
+# Keep the default UCI config aside so an existing router config is never overwritten,
+# while fresh installations still receive the default /etc/config/accelerator.
+if [ -f "$TMP/stage/etc/config/accelerator" ]; then
+	mv "$TMP/stage/etc/config/accelerator" "$TMP/stage/tmp/leigod-accelerator.default"
+fi
 mkdir -p "$TMP/stage/usr/lib/lua/luci/controller" \
          "$TMP/stage/usr/lib/lua/luci/model/cbi" \
          "$TMP/stage/usr/lib/lua/luci/view/leigod" \
@@ -47,8 +50,18 @@ cp "$SRC"/luasrc/view/leigod/*.htm      "$TMP/stage/usr/lib/lua/luci/view/leigod
 cp "$TMP"/*.lmo                         "$TMP/stage/usr/lib/lua/luci/i18n/"
 
 say "normalising line endings"
-find "$TMP/stage" -type f \( -name '*.sh' -o -name 'leigod-*' \
-	-o -name 'acc' -o -name '*.lua' -o -name '*.htm' \) -exec sed -i 's/\r$//' {} + 2>/dev/null || true
+python3 - "$TMP/stage" <<'PY'
+import pathlib, sys
+stage = pathlib.Path(sys.argv[1])
+for p in stage.rglob('*'):
+    if not p.is_file():
+        continue
+    if p.suffix in ('.png', '.lmo'):
+        continue
+    data = p.read_bytes()
+    if b'\r\n' in data:
+        p.write_bytes(data.replace(b'\r\n', b'\n'))
+PY
 
 if [ "$DRY" = "1" ]; then
 	say "dry run - would push:"
@@ -56,14 +69,46 @@ if [ "$DRY" = "1" ]; then
 	exit 0
 fi
 
-say "uploading to $HOST"
-scp -O -q -r "$TMP/stage/." "$HOST:/"
-
-say "fixing permissions and reloading"
-ssh "$HOST" '
-	chmod +x /etc/init.d/acc /usr/libexec/leigod/* 2>/dev/null
-	[ -f /etc/uci-defaults/45_luci-leigod ] && ( . /etc/uci-defaults/45_luci-leigod ) && rm -f /etc/uci-defaults/45_luci-leigod
-	rm -f /tmp/luci-indexcache /tmp/luci-modulecache/* 2>/dev/null
-	/etc/init.d/acc reload >/dev/null 2>&1 || true
+say "uploading to $HOST and reloading"
+python3 - "$TMP/stage" <<'PY' | ssh "$HOST" '
+set -e
+mkdir -p /etc/config /etc/init.d /etc/uci-defaults \
+         /usr/lib/lua/luci/controller /usr/lib/lua/luci/model/cbi \
+         /usr/lib/lua/luci/view/leigod /usr/lib/lua/luci/i18n \
+         /usr/libexec/leigod/leigod-sync.d /www
+tar -xzf - -C /
+if [ ! -f /etc/config/accelerator ] && [ -f /tmp/leigod-accelerator.default ]; then
+	mv /tmp/leigod-accelerator.default /etc/config/accelerator
+else
+	rm -f /tmp/leigod-accelerator.default
+fi
+chmod 755 /etc/init.d/acc /etc/uci-defaults/45_luci-leigod \
+          /usr/libexec/leigod/leigod-detect \
+          /usr/libexec/leigod/leigod-sync \
+          /usr/libexec/leigod/leigod-watchdog \
+          /usr/libexec/leigod/leigod-pause \
+          /usr/libexec/leigod/leigod-route-check 2>/dev/null || true
+chmod 644 /usr/libexec/leigod/leigod-lib.sh \
+          /usr/libexec/leigod/leigod-sync.d/*.sh 2>/dev/null || true
+[ -f /etc/uci-defaults/45_luci-leigod ] && ( . /etc/uci-defaults/45_luci-leigod ) && rm -f /etc/uci-defaults/45_luci-leigod
+rm -f /tmp/luci-indexcache /tmp/luci-modulecache/* 2>/dev/null || true
+/etc/init.d/acc reload >/dev/null 2>&1 || true
 '
+import os, sys, tarfile
+
+stage = sys.argv[1]
+with tarfile.open(fileobj=sys.stdout.buffer, mode="w|gz", format=tarfile.USTAR_FORMAT) as tf:
+    for root, dirs, files in os.walk(stage):
+        dirs.sort()
+        files.sort()
+        for name in files:
+            full = os.path.join(root, name)
+            rel = os.path.relpath(full, stage).replace(os.sep, "/")
+            ti = tf.gettarinfo(full, arcname=rel)
+            ti.uid = ti.gid = 0
+            ti.uname = ti.gname = "root"
+            with open(full, "rb") as f:
+                tf.addfile(ti, f)
+PY
+
 say "done"
