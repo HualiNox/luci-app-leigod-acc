@@ -1,0 +1,47 @@
+<style type="text/css">
+.lg-howto { max-width: 720px; line-height: 1.65; }
+.lg-howto h4 { margin: 1.1em 0 .4em; }
+.lg-howto ol, .lg-howto ul { margin: .4em 0 .8em 1.4em; }
+.lg-howto li { margin-bottom: .35em; }
+.lg-howto .lg-qr { display: flex; flex-wrap: wrap; gap: 1.5em; margin: 1em 0; }
+.lg-howto .lg-qr-item { text-align: center; }
+.lg-howto .lg-qr-item img {
+	width: 180px;
+	height: 180px;
+	border-radius: 6px;
+	border: 1px solid rgba(128, 128, 128, .25);
+	background: #fff;
+	padding: 4px;
+}
+.lg-howto .lg-qr-item div { margin-top: .35em; opacity: .75; font-size: .92em; }
+</style>
+
+<div class="lg-howto">
+	<h4><%:Quick start%></h4>
+	<ol>
+		<li><%=translate("Under <strong>General</strong>, tick <strong>Enable</strong>, keep <strong>TUN mode</strong> selected, and click <strong>Save &amp; Apply</strong>. On first start the router automatically downloads the official <code>acc-gw</code> binary for your CPU architecture.")%></li>
+		<li><%=translate("Wait for the Status panel above to show <strong>Ready</strong>. Make sure <strong>UPnP (miniupnpd)</strong> is enabled and your phone is on the same LAN (set any downstream wireless router to AP mode).")%></li>
+		<li><%=translate("Install the Leigod mobile app, log in, scan or discover this router, and start accelerating a category (Console, PC, Phone or VR).")%></li>
+		<li><%=translate("Check <strong>LAN Device Classification</strong> below if a device is listed under Unclassified, and disable <strong>Private / Random MAC address</strong> on devices you want to accelerate.")%></li>
+	</ol>
+
+	<div class="lg-qr">
+		<div class="lg-qr-item">
+			<img src="/leigodapp.png" alt="Leigod App" />
+			<div><%:Download Leigod App%></div>
+		</div>
+		<div class="lg-qr-item">
+			<img src="/leigodbind.png" alt="Leigod Bind Guide" />
+			<div><%:Router Binding Guide%></div>
+		</div>
+	</div>
+
+	<h4><%:Notes for phones and proxy coexistence%></h4>
+	<ul>
+		<li><%=translate("<strong>OpenClash / Nikki</strong>: use <code>redir-host</code> DNS mode. <code>fake-ip</code> prevents Leigod from seeing real game server IP addresses.")%></li>
+		<li><%=translate("<strong>Android / IPv6</strong>: Leigod accelerates IPv4 only. If mobile games bypass acceleration, disable IPv6 RA / DHCPv6 on the LAN interface and reconnect Wi-Fi.")%></li>
+		<li><%=translate("<strong>iOS devices</strong>: forget and reconnect Wi-Fi once after enabling the plugin so Leigod can classify the device accurately.")%></li>
+		<li><%=translate("<strong>Scheduled pause</strong>: Leigod bills by the minute and can be paused anytime. Configure daily auto-pause under the <strong>Scheduled pause</strong> tab.")%></li>
+		<li><%=translate("<strong>Diagnostics</strong>: run <code>/usr/libexec/leigod/leigod-route-check</code> over SSH to snapshot ipsets, mangle/GAMEACC rules, policy routes and nftables coexistence counters.")%></li>
+	</ul>
+</div>

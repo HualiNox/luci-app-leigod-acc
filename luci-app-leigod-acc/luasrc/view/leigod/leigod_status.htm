@@ -1,0 +1,202 @@
+<style type="text/css">
+#lg-status .lg-dot {
+	display: inline-block;
+	width: .6em;
+	height: .6em;
+	border-radius: 50%;
+	margin-right: .5em;
+	background: rgba(128, 128, 128, .45);
+}
+#lg-status .ok   { background: #3fa14a; }
+#lg-status .bad  { background: #e05252; }
+#lg-status .warn { background: #e0912f; }
+#lg-status .t-ok   { color: #3fa14a; font-weight: 600; }
+#lg-status .t-bad  { color: #e05252; font-weight: 600; }
+#lg-status .t-warn { color: #e0912f; font-weight: 600; }
+
+#lg-status .lg-chip {
+	display: inline-block;
+	padding: .12em .55em;
+	margin: .15em .35em .15em 0;
+	border: 1px solid rgba(128, 128, 128, .35);
+	border-radius: 1em;
+	line-height: 1.7;
+	white-space: nowrap;
+}
+#lg-status .lg-muted { opacity: .6; }
+#lg-status .lg-num { font-weight: 600; }
+
+#lg-status code {
+	color: inherit;
+	background: rgba(128, 128, 128, .20);
+	border: 1px solid rgba(128, 128, 128, .26);
+	padding: .08em .45em;
+	border-radius: 3px;
+	font-size: .92em;
+	white-space: nowrap;
+}
+
+#lg-status .lg-alert {
+	margin: .5em 0;
+	padding: .65em .85em;
+	border-left: 3px solid #e05252;
+	background: rgba(224, 82, 82, .12);
+	border-radius: 3px;
+	line-height: 1.6;
+}
+#lg-status .lg-alert-warn {
+	border-left-color: #e0912f;
+	background: rgba(224, 145, 47, .12);
+}
+</style>
+
+<script type="text/javascript">//<![CDATA[
+function lgRow(k, v, last) {
+	return '<div class="cbi-value' + (last ? ' cbi-value-last' : '') + '">' +
+	       '<label class="cbi-value-title">' + k + '</label>' +
+	       '<div class="cbi-value-field">' + v + '</div>' +
+	       '</div>';
+}
+
+var lgUrl = '<%=url([[admin]], [[services]], [[leigod]], [[status]])%>';
+
+function lgCatChip(label, code) {
+	if (code == '1') {
+		return '<span class="lg-chip"><span class="lg-dot ok"></span><span class="t-ok">' +
+			label + '</span> <span class="lg-muted"><%:Accelerating%></span></span>';
+	}
+	if (code == '3') {
+		return '<span class="lg-chip"><span class="lg-dot warn"></span><span class="t-warn">' +
+			label + '</span> <span class="lg-muted"><%:Paused%></span></span>';
+	}
+	if (code == '2') {
+		return '<span class="lg-chip"><span class="lg-dot"></span><span class="lg-muted">' +
+			label + ' <%:Stopped%></span></span>';
+	}
+	return '<span class="lg-chip"><span class="lg-dot"></span><span class="lg-muted">' +
+		label + ' <%:Idle%></span></span>';
+}
+
+function lgRender(d) {
+	var el = document.getElementById('lg-status');
+	if (!d || !el) return;
+
+	var rows = [], alerts = '';
+	function row(k, v) { rows.push([k, v]); }
+
+	var svc;
+	if (d.phase == 'ready')
+		svc = '<span class="lg-dot ok"></span><span class="t-ok"><%:Ready%></span>';
+	else if (d.phase == 'starting')
+		svc = '<span class="lg-dot warn"></span><span class="t-warn"><%:Starting%>&hellip;</span>' +
+		      ' <span class="lg-muted">&ndash; <%:waiting for control port 5588%></span>';
+	else
+		svc = '<span class="lg-dot bad"></span><span class="t-bad"><%:Not running%></span>';
+	row('<%:Service%>', svc);
+
+	if (d.no_bootstart) {
+		alerts += '<div class="lg-alert"><span class="t-bad"><%:Will not start after a reboot%></span><br />' +
+			'<%:Boot start is off although the service is enabled. Save & Apply, or run%> ' +
+			'<code>/etc/init.d/acc enable</code><%:, to turn it back on.%></div>';
+	}
+
+	if (d.foreign) {
+		alerts += '<div class="lg-alert"><span class="t-bad"><%:Conflicting Leigod installation%></span><br />' +
+			'<code>' + d.foreign + '</code><br />' +
+			'<%:Run%> <code>/etc/init.d/acc takeover</code> <%:to hand over cleanly.%></div>';
+	}
+
+	if (d.running && !d.upnp) {
+		alerts += '<div class="lg-alert lg-alert-warn"><span class="t-warn"><%:UPnP (miniupnpd) is not running%></span><br />' +
+			'<%:The Leigod mobile app relies on UPnP to discover this router on the LAN. Enable UPnP if the app cannot find your router.%></div>';
+	}
+
+	var modeText = {
+		'tun':    '<%:TUN mode%>',
+		'tproxy': '<%:TProxy mode%>'
+	}[d.mode] || '';
+	row('<%:Running%>', '<code>' + (d.arch || '?') + '</code>' +
+		(modeText ? ' <span class="lg-muted">' + modeText + '</span>' : ''));
+
+	if (d.categories) {
+		var cats = [
+			lgCatChip('<%:Game Consoles%>', d.categories.game),
+			lgCatChip('<%:PC%>', d.categories.pc),
+			lgCatChip('<%:Phones%>', d.categories.phone),
+			lgCatChip('<%:Other%>', d.categories.unknown)
+		];
+		row('<%:Categories%>', cats.join(' '));
+	}
+
+	row('<%:Tunnel%>', d.tun
+		? '<code>' + d.tun.replace(/ /g, '</code> <code>') + '</code>'
+		: '<span class="lg-muted"><%:none yet%></span>');
+
+	row('<%:Boosted devices%>', d.boosted
+		? '<span class="lg-dot ok"></span><code>' +
+		  d.boosted.replace(/ /g, '</code> <code>') + '</code>'
+		: '<span class="lg-muted"><%:none - start acceleration in the Leigod app%></span>');
+
+	if (d.sync && d.sync.length) {
+		var chips = [];
+		d.sync.forEach(function(s) {
+			if (s.mode == 'off') {
+				chips.push('<span class="lg-chip"><span class="lg-dot"></span>' +
+					'<span class="lg-muted">' + s.label + ' <%:left alone%></span></span>');
+				return;
+			}
+			if (!s.running) {
+				chips.push('<span class="lg-chip"><span class="lg-dot warn"></span>' +
+					'<span class="t-warn">' + s.label + '</span> ' +
+					'<span class="lg-muted"><%:not running%></span></span>');
+				return;
+			}
+			var chip = '<span class="lg-chip"><span class="lg-dot ok"></span>' +
+				'<span class="t-ok">' + s.label + '</span>' +
+				((s.exempted > 0)
+					? ' <span class="lg-num">' + s.exempted + '</span>' +
+					  ' <span class="lg-muted">' +
+					  ((s.mode == 'bypass') ? '<%:devices excluded%>' : '<%:devices split%>') +
+					  '</span>'
+					: ' <span class="lg-muted"><%:nothing to exempt%></span>');
+			if (s.note == 'tun-only')
+				chip += ' <span class="t-warn" title="<%:Only its TUN mode with auto-redirect is handled.%>">!</span>';
+			chips.push(chip + '</span>');
+		});
+		row('<%:Coexistence%>', chips.join(' '));
+	}
+
+	if (d.last_pause) {
+		row('<%:Last scheduled pause%>', '<code>' + d.last_pause + '</code>');
+	}
+
+	var h = '';
+	for (var i = 0; i < rows.length; i++)
+		h += lgRow(rows[i][0], rows[i][1], i == rows.length - 1);
+	el.innerHTML = h + alerts;
+}
+
+function lgFetch() {
+	if (document.hidden)
+		return;
+	var x = new XMLHttpRequest();
+	x.open('GET', lgUrl + '?_=' + Date.now(), true);
+	x.onload = function() {
+		try {
+			lgRender(JSON.parse(x.responseText));
+		} catch (e) {}
+	};
+	x.send();
+}
+
+lgFetch();
+setInterval(lgFetch, 1000);
+document.addEventListener('visibilitychange', function() {
+	if (!document.hidden) lgFetch();
+});
+//]]></script>
+
+<fieldset class="cbi-section">
+	<legend><%:Status%></legend>
+	<div id="lg-status"><em><%:Collecting data...%></em></div>
+</fieldset>

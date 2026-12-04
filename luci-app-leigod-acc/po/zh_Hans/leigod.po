@@ -1,0 +1,330 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "Leigod Accelerator"
+msgstr "雷神加速器"
+
+msgid "Leigod Game Accelerator"
+msgstr "雷神游戏加速器"
+
+msgid "Runs Leigod's official router accelerator (acc-gw) on OpenWrt with fw4 support, multi-proxy coexistence and scheduled pause. See the <strong>How to use</strong> tab to bind your router."
+msgstr "在 OpenWrt 上运行雷神官方路由器加速核心（acc-gw），支持 fw4 防火墙、多代理共存与定时暂停时长。请查看<strong>使用说明</strong>标签页完成路由器绑定。"
+
+msgid "General"
+msgstr "常规设置"
+
+msgid "Scheduled pause"
+msgstr "定时暂停"
+
+msgid "Coexistence"
+msgstr "代理共存"
+
+msgid "How to use"
+msgstr "使用说明"
+
+msgid "Enable"
+msgstr "启用"
+
+msgid "Acceleration mode"
+msgstr "加速模式"
+
+msgid "TUN mode (recommended for fw4 and proxy coexistence)"
+msgstr "TUN 模式（推荐，适配 fw4 与代理共存）"
+
+msgid "TProxy mode (lower overhead, may conflict with proxies)"
+msgstr "TProxy 模式（开销较低，易与透明代理冲突）"
+
+msgid "TUN mode creates per-category tunnel interfaces (tun_PC, tun_Phone, tun_Game) and cooperates cleanly with OpenClash, Nikki, HomeProxy and SSR+. Mode cache in /tmp/acc/acc_core_conf.json is repaired automatically when switching."
+msgstr "TUN 模式会按设备类别创建隧道接口（tun_PC、tun_Phone、tun_Game），更易于与 OpenClash、Nikki、HomeProxy 和 SSR+ 稳定共存。切换模式时会自动修复 /tmp/acc/acc_core_conf.json 的旧模式缓存。"
+
+msgid "Monitored LAN interface"
+msgstr "监听的局域网接口"
+
+msgid "Interface scanned for LAN devices. Keep br-lan on a main router, or pick the active interface on a bypass / single-arm router."
+msgstr "用于识别局域网设备的接口。主路由保持 br-lan 即可，旁路由或非网桥环境请选择实际业务网口。"
+
+msgid "Open the firewall for Leigod tunnels"
+msgstr "为雷神隧道放行防火墙"
+
+msgid "Adds a firewall zone for Leigod's TUN interfaces (tun_+) and allows LAN forwarding into it. Required on OpenWrt 22.03 and newer where forwarding is rejected by default."
+msgstr "为雷神隧道接口（tun_+）创建防火墙区域并允许 LAN 转发进入。OpenWrt 22.03 及以上版本默认拒绝转发，必须保持开启。"
+
+msgid "Auto-clean stale ipset rules after TUN stop"
+msgstr "TUN 停止后自动清理残留 ipset"
+
+msgid "Guards against an upstream acc-gw bug in TUN mode where stopping acceleration leaves device IPs in target_* ipsets and cuts off IPv4."
+msgstr "针对官方 acc-gw 在 TUN 模式下停止加速偶发未清理 target_* ipset 导致设备 IPv4 断网的缺陷，开启看门狗自动兜底清理。"
+
+msgid "Proxies on the Coexistence tab"
+msgstr "代理共存标签页显示范围"
+
+msgid "Takes effect after Save &amp; Apply."
+msgstr "点击保存并应用后生效。"
+
+msgid "Only those installed on this router"
+msgstr "仅显示本路由器已安装的代理"
+
+msgid "Every supported proxy"
+msgstr "显示全部受支持的代理"
+
+msgid "Verify binary SHA256 on download"
+msgstr "下载核心时校验 SHA256"
+
+msgid "Checks downloaded acc-gw binaries against known official digests. Disable only if Leigod publishes a newer binary before this package updates."
+msgstr "按已知官方摘要校验下载的 acc-gw 核心。仅当雷神官方发布新版核心且本插件尚未更新摘要时才需关闭。"
+
+msgid "CPU architecture"
+msgstr "CPU 架构"
+
+msgid "Only needed if automatic detection fails."
+msgstr "仅在自动识别错误时手动指定。"
+
+msgid "Detect automatically"
+msgstr "自动识别"
+
+msgid "Enable scheduled pause"
+msgstr "启用定时自动暂停"
+
+msgid "Automatically pauses your Leigod account billing time every day at the selected hour via cron. Credentials are read from UCI at runtime and never exposed on the cron command line."
+msgstr "通过 cron 每天在指定整点自动调用雷神接口暂停加速时长。账号密码在运行时从 UCI 读取，不会明文出现在定时任务命令行中。"
+
+msgid "Daily pause time"
+msgstr "每日暂停时间"
+
+msgid "Phone number"
+msgstr "手机号码"
+
+msgid "Leigod account phone number (mainland China +86)."
+msgstr "雷神账号绑定的中国大陆手机号（+86）。"
+
+msgid "Account password"
+msgstr "账号密码"
+
+msgid "Pause billing now"
+msgstr "立即暂停时长"
+
+msgid "Test your saved credentials immediately by sending a pause request to Leigod."
+msgstr "使用已保存的账号密码立即发送一次暂停时长请求，用于验证配置是否正确。"
+
+msgid "Pause now"
+msgstr "立即暂停"
+
+msgid "How coexistence works"
+msgstr "共存原理说明"
+
+msgid "Leigod and transparent proxies both intercept LAN traffic in netfilter. Without coexistence rules one silently overrides the other. This engine inserts temporary nftables return rules at the head of each proxy's chains only while a device is actively accelerated, and removes them automatically once acceleration stops.<br /><br /><strong>Split the traffic</strong> - exempts packets marked by Leigod's GAMEACC chain, routed into tun_*, or outside Leigod's direct_* bypass list. Non-game traffic stays on the proxy.<br /><strong>Take whole devices off the proxy</strong> - the blunt fallback: a boosted device skips the proxy completely while accelerated, and returns to the proxy once stopped.<br /><strong>Leave it alone</strong> - no rules are injected into this proxy."
+msgstr "雷神加速器与透明代理都会在 netfilter 层劫持局域网流量，放任不管会导致其中一方静默失效。本共存引擎仅在设备处于加速状态时，在各代理的 nftables 链首临时插入放行（return）规则，停止加速后自动撤除。<br /><br /><strong>智能分流</strong>——豁免经雷神 GAMEACC 链打标、路由至 tun_* 或位于雷神 direct_* 排除表之外的流量，其余流量继续走代理。<br /><strong>整机绕过代理</strong>——最稳妥的兜底方案：设备加速期间整机跳过代理，停止加速后自动恢复走代理。<br /><strong>不干预</strong>——不向该代理注入任何规则。"
+
+msgid "Hooks openclash and openclash_mangle inside inet fw4. Disable Fake-IP and use Redir-Host mode in OpenClash so Leigod sees real game server IPs."
+msgstr "作用于 inet fw4 中的 openclash 与 openclash_mangle 链。请关闭 OpenClash 的 Fake-IP 并使用 Redir-Host 兼容模式，否则雷神无法识别真实游戏服务器 IP。"
+
+msgid "Hooks dstnat and mangle_prerouting_lan inside inet nikki. Use redir-host DNS mode: fake-ip breaks game acceleration."
+msgstr "作用于 inet nikki 中的 dstnat 与 mangle_prerouting_lan 链。请使用 redir-host DNS 模式：fake-ip 会破坏游戏加速。"
+
+msgid "Only sing-box TUN mode with auto-redirect (table inet sing-box) is handled. For fw4 redirect/TPROXY modes, exclude the device in HomeProxy Access Control."
+msgstr "仅适配 sing-box TUN + auto-redirect 模式（inet sing-box 表）。若使用 fw4 redirect/TPROXY 模式，请在 HomeProxy 访问控制中排除该设备。"
+
+msgid "Hooks inet ss_spec and ip ss_spec_mangle with a renewing lease guard so SSR+ table snapshots cannot resurrect stale exemptions."
+msgstr "作用于 inet ss_spec 与 ip ss_spec_mangle，并附带自动续期租约保护，防止 SSR+ 快照恢复导致过期豁免规则复活。"
+
+msgid "Hooks inet UA3F PREROUTING for TCP only, since UA3F does not touch UDP."
+msgstr "作用于 inet UA3F PREROUTING，因 UA3F 不处理 UDP，仅豁免 TCP 流量。"
+
+msgid "Split the traffic (recommended)"
+msgstr "智能分流（推荐）"
+
+msgid "Take whole devices off the proxy"
+msgstr "整机绕过代理"
+
+msgid "Leave it alone"
+msgstr "不干预"
+
+msgid "OpenClash: move boosted devices off its bypass list"
+msgstr "OpenClash：临时将加速设备移出其绕过列表"
+
+msgid "A device listed in OpenClash's lan_ac_black_ips skips the proxy entirely before split rules run. Turn this on to temporarily remove boosted devices from that list and restore them when stopped."
+msgstr "若设备位于 OpenClash 的 lan_ac_black_ips 中，会在分流规则前整机跳过代理。开启后将在加速期间临时移出该设备，停止加速后自动恢复。"
+
+msgid "Re-check interval"
+msgstr "轮询间隔（秒）"
+
+msgid "Seconds between polls of Leigod's active ipsets, fwmarks and tunnels."
+msgstr "检测雷神活跃 ipset、fwmark 与隧道接口状态的时间间隔。"
+
+msgid "LAN Device Classification"
+msgstr "局域网设备分类管理"
+
+msgid "Leigod accelerates devices by category (Console, PC, Phone, VR). Devices discovered on the monitored LAN interface appear below; set a device to None to exclude it from acceleration."
+msgstr "雷神按设备类别（主机、PC、手机、VR）执行加速。在监听接口发现的局域网活跃设备会列于下方；将设备设为“不加速”即可将其排除。"
+
+msgid "Game Consoles"
+msgstr "游戏主机"
+
+msgid "PC / Handheld"
+msgstr "电脑 / 掌机"
+
+msgid "Phones"
+msgstr "手机设备"
+
+msgid "VR Headsets"
+msgstr "VR 设备"
+
+msgid "Unclassified"
+msgstr "未识别设备"
+
+msgid "Excluded (None)"
+msgstr "已排除（不加速）"
+
+msgid "None (Do not accelerate)"
+msgstr "不加速（排除）"
+
+msgid "Unknown"
+msgstr "未知设备"
+
+msgid "Quick start"
+msgstr "快速上手"
+
+msgid "Download Leigod App"
+msgstr "下载雷神移动端 APP"
+
+msgid "Router Binding Guide"
+msgstr "路由器绑定指引"
+
+msgid "Notes for phones and proxy coexistence"
+msgstr "手机端与代理共存注意事项"
+
+msgid "Under <strong>General</strong>, tick <strong>Enable</strong>, keep <strong>TUN mode</strong> selected, and click <strong>Save &amp; Apply</strong>. On first start the router automatically downloads the official <code>acc-gw</code> binary for your CPU architecture."
+msgstr "在<strong>常规设置</strong>中勾选<strong>启用</strong>，保持选择 <strong>TUN 模式</strong>，点击<strong>保存并应用</strong>。首次启动时将自动下载匹配当前 CPU 架构的官方 <code>acc-gw</code> 核心。"
+
+msgid "Wait for the Status panel above to show <strong>Ready</strong>. Make sure <strong>UPnP (miniupnpd)</strong> is enabled and your phone is on the same LAN (set any downstream wireless router to AP mode)."
+msgstr "等待上方状态面板显示为<strong>就绪</strong>。请确保已开启 <strong>UPnP（miniupnpd）</strong> 且手机处于同一局域网（下级无线路由请设为 AP 模式）。"
+
+msgid "Install the Leigod mobile app, log in, scan or discover this router, and start accelerating a category (Console, PC, Phone or VR)."
+msgstr "安装并登录雷神移动端 APP，扫描发现本路由器并完成绑定，随后选择需要加速的设备类别（主机、电脑、手机或 VR）。"
+
+msgid "Check <strong>LAN Device Classification</strong> below if a device is listed under Unclassified, and disable <strong>Private / Random MAC address</strong> on devices you want to accelerate."
+msgstr "若设备归类在“未识别设备”中，请在下方<strong>局域网设备分类管理</strong>中手动指定类型，并关闭目标设备的<strong>私有/随机 MAC 地址</strong>。"
+
+msgid "<strong>OpenClash / Nikki</strong>: use <code>redir-host</code> DNS mode. <code>fake-ip</code> prevents Leigod from seeing real game server IP addresses."
+msgstr "<strong>OpenClash / Nikki</strong>：请使用 <code>redir-host</code> DNS 模式，<code>fake-ip</code> 会导致雷神无法看到真实游戏服务器 IP。"
+
+msgid "<strong>Android / IPv6</strong>: Leigod accelerates IPv4 only. If mobile games bypass acceleration, disable IPv6 RA / DHCPv6 on the LAN interface and reconnect Wi-Fi."
+msgstr "<strong>安卓与 IPv6</strong>：雷神仅加速 IPv4 流量。若手游绕过加速，请在 LAN 接口关闭 IPv6 路由通告与 DHCPv6 后重连 Wi-Fi。"
+
+msgid "<strong>iOS devices</strong>: forget and reconnect Wi-Fi once after enabling the plugin so Leigod can classify the device accurately."
+msgstr "<strong>iOS 设备</strong>：开启插件后请在手机上“忽略此网络”并重新连接一次 Wi-Fi，便于雷神精准识别设备类型。"
+
+msgid "<strong>Scheduled pause</strong>: Leigod bills by the minute and can be paused anytime. Configure daily auto-pause under the <strong>Scheduled pause</strong> tab."
+msgstr "<strong>定时暂停</strong>：雷神按分钟计费且随时可暂停，可在<strong>定时暂停</strong>标签页设置每日自动暂停防止忘关耗费时长。"
+
+msgid "<strong>Diagnostics</strong>: run <code>/usr/libexec/leigod/leigod-route-check</code> over SSH to snapshot ipsets, mangle/GAMEACC rules, policy routes and nftables coexistence counters."
+msgstr "<strong>故障诊断</strong>：通过 SSH 运行 <code>/usr/libexec/leigod/leigod-route-check</code>，可采集 ipset、mangle/GAMEACC、策略路由及 nftables 共存计数器快照。"
+
+msgid "Accelerating"
+msgstr "加速中"
+
+msgid "Paused"
+msgstr "已暂停"
+
+msgid "Stopped"
+msgstr "已停止"
+
+msgid "Idle"
+msgstr "空闲"
+
+msgid "Ready"
+msgstr "就绪"
+
+msgid "Starting"
+msgstr "启动中"
+
+msgid "waiting for control port 5588"
+msgstr "等待 5588 控制端口就绪"
+
+msgid "Not running"
+msgstr "未运行"
+
+msgid "Service"
+msgstr "服务状态"
+
+msgid "Will not start after a reboot"
+msgstr "重启后不会自动启动"
+
+msgid "Boot start is off although the service is enabled. Save & Apply, or run"
+msgstr "服务虽已启用但未开启开机自启。请点击保存并应用，或运行"
+
+msgid ", to turn it back on."
+msgstr "以重新启用。"
+
+msgid "Conflicting Leigod installation"
+msgstr "检测到冲突的雷神安装实例"
+
+msgid "Run"
+msgstr "请运行"
+
+msgid "to hand over cleanly."
+msgstr "进行平滑接管。"
+
+msgid "UPnP (miniupnpd) is not running"
+msgstr "UPnP（miniupnpd）未运行"
+
+msgid "The Leigod mobile app relies on UPnP to discover this router on the LAN. Enable UPnP if the app cannot find your router."
+msgstr "雷神手机 APP 依赖 UPnP 在局域网中发现路由器。若 APP 搜索不到路由器，请启动 UPnP 服务。"
+
+msgid "TUN mode"
+msgstr "TUN 模式"
+
+msgid "TProxy mode"
+msgstr "TProxy 模式"
+
+msgid "Running"
+msgstr "运行信息"
+
+msgid "PC"
+msgstr "电脑"
+
+msgid "Other"
+msgstr "其他"
+
+msgid "Categories"
+msgstr "分类状态"
+
+msgid "Tunnel"
+msgstr "隧道接口"
+
+msgid "none yet"
+msgstr "暂无"
+
+msgid "Boosted devices"
+msgstr "正在加速的设备"
+
+msgid "none - start acceleration in the Leigod app"
+msgstr "暂无——请在雷神 APP 中开启加速"
+
+msgid "left alone"
+msgstr "未干预"
+
+msgid "not running"
+msgstr "未运行"
+
+msgid "devices excluded"
+msgstr "台设备已绕过"
+
+msgid "devices split"
+msgstr "台设备已分流"
+
+msgid "nothing to exempt"
+msgstr "当前无需豁免"
+
+msgid "Only its TUN mode with auto-redirect is handled."
+msgstr "仅适配其 TUN + auto-redirect 模式。"
+
+msgid "Last scheduled pause"
+msgstr "上次定时暂停"
+
+msgid "Status"
+msgstr "运行状态"
+
+msgid "Collecting data..."
+msgstr "正在获取状态..."
