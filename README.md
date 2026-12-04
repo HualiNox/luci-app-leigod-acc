@@ -1,142 +1,106 @@
 <div align="center">
 
-# luci-app-uugamebooster
+# luci-app-leigod-acc
 
-> OpenWrt LuCI - NetEase UU Game Booster, with PC and phone boosting and coexistence with OpenClash, nikki, UA3F and HomeProxy
+> OpenWrt LuCI - Leigod Game Accelerator (雷神游戏加速器), with OpenWrt 22.03+ (fw4) support, TUN mode self-healing, scheduled pause, and coexistence with OpenClash, Nikki, HomeProxy, SSR+ and UA3F
 
-[![GitHub Release](https://img.shields.io/github/v/release/xiaodoudou/luci-app-uugamebooster?style=flat-square&color=e94560)](https://github.com/xiaodoudou/luci-app-uugamebooster/releases/latest)
-[![Build](https://img.shields.io/github/actions/workflow/status/xiaodoudou/luci-app-uugamebooster/build.yml?branch=master&style=flat-square&label=build)](https://github.com/xiaodoudou/luci-app-uugamebooster/actions/workflows/build.yml)
-[![Stars](https://img.shields.io/github/stars/xiaodoudou/luci-app-uugamebooster?style=flat-square&color=yellow)](https://github.com/xiaodoudou/luci-app-uugamebooster/stargazers)
 [![License](https://img.shields.io/badge/License-Apache--2.0-blue?style=flat-square)](https://www.apache.org/licenses/LICENSE-2.0)
 [![OpenWrt](https://img.shields.io/badge/OpenWrt-22.03%2B-brightgreen?style=flat-square)](#requirements)
-[![Arch](https://img.shields.io/badge/Arch-x86__64%20%7C%20aarch64%20%7C%20arm%20%7C%20mipsel%20%7C%20mipseb-blueviolet?style=flat-square)](docs/builds.md)
+[![Arch](https://img.shields.io/badge/Arch-x86__64%20%7C%20aarch64%20%7C%20arm%20%7C%20mipsel-blueviolet?style=flat-square)](#requirements)
 [![UI](https://img.shields.io/badge/UI-English%20%7C%20%E4%B8%AD%E6%96%87-orange?style=flat-square)](#language)
-[![Package](https://img.shields.io/badge/Package-IPK%20%7C%20APK-blue?style=flat-square)](#install)
-
-A LuCI web interface for [NetEase UU](https://uu.163.com) on OpenWrt. Fork of
-[lmq8267/luci-app-uugamebooster](https://github.com/lmq8267/luci-app-uugamebooster).
+[![Package](https://img.shields.io/badge/Package-IPK%20%7C%20APK-blue?style=flat-square)](#build--install)
 
 </div>
 
 ---
 
-What this fork adds:
+A modern OpenWrt LuCI integration for **Leigod Game Accelerator** (`acc-gw`), combining the clean coexistence & procd architecture of `luci-app-uugamebooster` with full compatibility for Leigod's official router plugin (`/etc/config/accelerator` & `/etc/init.d/acc`).
 
-- **Native x86_64**, plus big-endian MIPS. Upstream supports neither.
-- **PC and phone boosting**, not just consoles. Runs natively on ARM routers, emulated on x86_64.
-- **Coexistence with OpenClash, nikki, UA3F and HomeProxy**, from one engine: a proxy is a descriptor file, not another copy of the same daemon. See [Coexistence](docs/coexistence.md).
-- **Coexistence with SSR+ on nftables**. UU-routed IPv4 traffic skips SSR+'s redirects and UDP drops in the default split mode. See [SSR+](docs/ssrplus.md).
-- **Coexistence with PassWall**, off by default. Game traffic already routes into UU's tunnel on its own; what collides is DNS, and switching this on keeps a boosted device resolving through PassWall, at the cost of game names that may resolve outside UU's routes. See [docs/passwall.md](docs/passwall.md).
-- **As fast as UU's own PC client**, measured: 25 ms vs 25-27 ms on CS2 through Hong Kong.
-- **A device list**, so the UU app only sees the devices you pick.
-- **English and Chinese UI**, following LuCI's language setting.
+### Key Features
 
-The plugin ships **no accelerator binary**. On first start it downloads the official one for your architecture and checks its MD5 before running it.
+- **Zero bundled proprietary binaries**: downloads the official `acc-gw.linux.<arch>` for your CPU (`amd64`, `arm64`, `arm`, `mipsle`) on first start, validates the ELF header and verifies SHA256. A single `all` package installs on every supported architecture.
+- **Native multi-platform boosting**: Console, PC, Handheld (Steam Deck), Phone and VR supported natively without QEMU emulation.
+- **OpenWrt 22.03+ (`fw4`) ready**: automatically manages a persistent `Leigod` (`tun_+`) firewall zone (kept intact across service restarts so `fw4 reload` never flushes proxy chains).
+- **TUN mode self-healing**:
+  - Repairs stale `acc_mode` / `tproxy_ip` cache in `/tmp/acc/acc_core_conf.json` when switching between TProxy and TUN modes.
+  - Built-in [`leigod-watchdog`](luci-app-leigod-acc/root/usr/libexec/leigod/leigod-watchdog) detects and flushes stranded `target_*` / `direct_*` ipset entries if upstream `acc-gw` stops a TUN session uncleanly (preventing IPv4 blackholing).
+- **Unified multi-proxy coexistence engine** ([docs/coexistence.md](docs/coexistence.md)): one data-driven nftables engine (`leigod-sync` + `leigod-sync.d/`) for **OpenClash, Nikki, HomeProxy, SSR+ and UA3F**, supporting both **Split traffic (`cooperative`)** and **Whole-device bypass (`bypass`)** without editing or restarting the proxy.
+- **Fixed daily scheduled pause**: reads credentials securely from UCI at runtime (never putting passwords into crontab), formats JSON safely with `jq`, and provides a one-click **Pause now** button in LuCI.
+- **Live status panel & LAN device classification**: 1-second native XHR status panel showing service readiness, mode, per-category acceleration state, tunnels, boosted devices and proxy coexistence chips, alongside per-MAC LAN device classification.
+- **English and Simplified Chinese UI**, bundled directly in the main package.
 
 ---
 
 ## Requirements
 
-OpenWrt 19.07 or newer, 22.03+ recommended. The proxy splits need nftables, so in practice 22.03+.
+- OpenWrt 22.03+ recommended (nftables / `fw4` required for proxy coexistence).
+- Supported architectures: `x86_64` (`amd64`), `aarch64` (`arm64`), `arm` (`armv7`/`arm`), `mipsel` (`mipsle`). Big-endian MIPS is not published by Leigod.
+- Dependencies are declared in [`luci-app-leigod-acc/Makefile`](luci-app-leigod-acc/Makefile) and pulled automatically: `libpcap`, `iptables`, `kmod-ipt-nat`, `iptables-mod-tproxy`, `kmod-ipt-tproxy`, `kmod-ipt-ipset`, `ipset`, `kmod-tun`, `ip-full`, `curl`, `ca-bundle`, `jq`, `nftables`, `luci-compat`, `miniupnpd`, `tcpdump-mini`.
 
-Everything else the package pulls in itself: `kmod-tun`, `luci-compat`, `libstdcpp6`, `kmod-ipt-nat`, `ca-bundle`, `unshare`, `ip`, `nftables` and `iptables` (the vendor build needs it to boost, and on 22.03+ it resolves to `iptables-nft`). There is nothing to install by hand. Some vendor firmware builds iptables without its DNAT target (photonicatWrt is one), and the vendor build gives up every boost without it, so the plugin detects that and does those rules in nftables instead. See [Firewall](docs/firewall.md#firmware-whose-iptables-has-no-dnat).
+---
 
-Two things it can't do for you:
+## Build & Install
 
-- On 22.03 and newer, leave **Open the firewall for UU's tunnel** on. The default forward policy is REJECT, so the LAN can't reach the tunnel otherwise. It's on by default.
-- For a Chinese LuCI, `opkg install luci-i18n-base-zh-cn`. This app's own Chinese ships in the package, but LuCI's isn't pulled in as a dependency because that would force it on everyone.
-
-Seeing `libbpf.so.0` errors from `ip`? That's a broken `ip-full` in some iStoreOS images rather than a missing dependency, and NetEase's fix applies here too:
+### Standalone `.ipk` (no OpenWrt SDK needed)
 
 ```bash
-opkg install libbpf && opkg install --force-reinstall ip-full
+python3 tools/mkipk.py
 ```
 
-## Install
-
-`tools/` builds two flavours:
+Produces a single architecture-neutral `luci-app-leigod-acc_<version>_all.ipk`. Install on the router:
 
 ```bash
-tools/build-preload.sh                # needs zig; writes payload/preload/
-python3 tools/mkipk.py --arch x86_64  # ~4 MB, bundles the emulator
-python3 tools/mkipk.py --arch all     # ~580 KB, installs anywhere
+opkg update
+opkg install luci-app-leigod-acc_*_all.ipk
 ```
 
-| Flavour | What's in it | Who it's for |
-|---|---|---|
-| `x86_64` | everything, emulator and aarch64 sysroot included | x86_64 routers. Nothing left to download for the vendor build. |
-| `all` | no emulator | everything else. The vendor build runs natively when the CPU matches. |
-
-Both carry all five view filters. The one that gets used has to match the *plugin's* architecture rather than the router's, and under emulation those two differ. `mkipk.py` fetches and checksums the emulator and the sysroot the first time you run it, then caches them in `payload/` (gitignored).
-
-On the router:
+### OpenWrt SDK (`.ipk` or Snapshot `.apk`)
 
 ```bash
-opkg install luci-app-uugamebooster_*.ipk
-```
-
-Snapshot builds use `apk` rather than `opkg`. Those packages come from the SDK build, so they carry the view filters but not the emulator, which is downloaded and checksummed on first use of the vendor build:
-
-```bash
-apk add --allow-untrusted luci-app-uugamebooster*.apk
-```
-
-An OpenWrt SDK build handles the scripts and Lua fine, but it can't produce the two compiled pieces: the emulator, and view filters for five architectures. You get a package without them, which means no emulated build and a device list that only filters what a mount namespace can reach.
-
-```bash
-git clone <this-repo> package/luci-app-uugamebooster
+cp -a luci-app-leigod-acc <sdk>/package/luci-app-leigod-acc
+cd <sdk>
 ./scripts/feeds update -a && ./scripts/feeds install -a
-echo "CONFIG_PACKAGE_luci-app-uugamebooster=m" >> .config
-make defconfig && make package/luci-app-uugamebooster/compile V=s
+echo "CONFIG_PACKAGE_luci-app-leigod-acc=m" >> .config
+make defconfig && make package/luci-app-leigod-acc/compile V=s
 ```
 
-## Use
+### Direct SSH Deploy (for live development)
 
-1. Go to **Services → UU Game Booster**
-2. Under **General**, tick **Enable** and hit Save & Apply
-3. Wait for the status panel to say **Ready**. Before that the app can't find your router, even though the service is already running.
-4. Follow the **How to use** tab: install the app, bind the router, pick a device
+```bash
+sh tools/deploy.sh root@192.168.1.1
+```
 
-Settings are split across five tabs (General, What to boost, Coexistence, Device visibility, How to use). The Coexistence tab grows a row for each proxy it finds installed, and the status panel shows one line per proxy with its active exemption count. The panel above them shows how far along the service is, which build is running and what's being boosted.
+---
+
+## Usage
+
+1. Navigate to **Services → Leigod Accelerator**.
+2. Under **General**, enable the service, keep **TUN mode** selected, and click **Save & Apply**.
+3. Wait for the **Status** panel to display **Ready** (and verify UPnP is running).
+4. Open the Leigod mobile app on the same LAN, bind your router, and start accelerating.
+5. Optional: configure daily auto-pause under **Scheduled pause**, adjust proxy modes under **Coexistence**, and classify LAN devices under **LAN Device Classification**.
+
+### Useful CLI Commands
+
+```bash
+/etc/init.d/acc takeover              # Stop a competing/official Leigod install
+/etc/init.d/acc pause_now             # Trigger Leigod account pause immediately
+/etc/init.d/acc cleanup_legacy        # Inspect redundant hand-made tun_* firewall rules
+/usr/libexec/leigod/leigod-route-check  # Live diagnostic snapshot & packet capture
+```
 
 ### Language
 
-The UI follows whatever LuCI is set to, in English or Simplified Chinese. The Chinese catalogue ships inside the package, so there's nothing extra to install for this app.
-
-LuCI itself is a different matter: if its own Chinese translation isn't installed, the language won't even appear in the dropdown. Add it once and then pick it under **System -> Language and Style**:
+Simplified Chinese ships inside the main package. To switch LuCI itself to Chinese:
 
 ```bash
 opkg install luci-i18n-base-zh-cn
 ```
 
-Translations live in [`luci-app-uugamebooster/po/`](luci-app-uugamebooster/po/). `tools/i18n-scan.py` rebuilds the string list from the sources and `tools/po2lmo.py` compiles a catalogue, so adding another language means copying `po/zh_Hans/` and translating it.
-
 ---
-
-## How it works
-
-Each of these got its own page, because each one turned out to need it:
-
-| | |
-|---|---|
-| [Which build runs](docs/builds.md) | Why x86_64 works at all, why PC and phone boosting needs a vendor build, and how the plugin picks between running one natively and emulating it |
-| [Device visibility](docs/device-list.md) | Keeping the UU app from listing every host you own, and why the ARP table can't be filtered the obvious way |
-| [Coexistence](docs/coexistence.md) | The one engine behind every proxy adapter: why three near-identical daemons became one, and what a backend has to answer |
-| [Running alongside OpenClash](docs/openclash.md) | What actually leaves the proxy for a boosted device, measured rather than guessed |
-| [Running alongside SSR+](docs/ssrplus.md) | IPv4 TCP and UDP coexistence with the nftables backend |
-| [Running alongside nikki](docs/nikki.md) | mihomo's chains, the two settings that silently break coexistence, and why fake-ip can't work with UU |
-| [Running alongside UA3F](docs/ua3f.md) | Keeping game connections out of UA3F's User-Agent rewriting — and the hook priority that decides whether UA3F does anything at all |
-| [Running alongside HomeProxy](docs/homeproxy.md) | Why only TCP breaks under sing-box, and how the redirect is routed around without dropping the device off the proxy |
-| [Firewall](docs/firewall.md) | The `tun16+` zone, and why it survives a restart |
-| [Conflicts with an existing UU install](docs/existing-install.md) | Taking over from NetEase's own installer script |
-| [What has actually been tested](docs/testing.md) | What was checked on a live router, and what wasn't |
-
----
-
-## Notes
-
-NetEase runs the UU service. It's aimed at users in mainland China and needs a NetEase account. This project only packages the official client. It doesn't modify, patch or redistribute it.
 
 ## Credits
 
-Upstream is [lmq8267/luci-app-uugamebooster](https://github.com/lmq8267/luci-app-uugamebooster). Licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).
+- Architecture & coexistence engine adapted from [xiaodoudou/luci-app-uugamebooster](https://github.com/xiaodoudou/luci-app-uugamebooster).
+- Leigod OpenWrt integration reference: [miaoermua/luci-app-leigod-acc](https://github.com/miaoermua/luci-app-leigod-acc) and [coolsnowwolf/lede](https://github.com/coolsnowwolf/lede).
+- Proprietary `acc-gw` binary belongs to Leigod (雷神网络技术有限公司) and is never redistributed in this repository.
