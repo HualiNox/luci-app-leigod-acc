@@ -1,0 +1,603 @@
+#!/bin/sh /etc/rc.common
+# Leigod Game Accelerator - OpenWrt procd service
+#
+# Manages Leigod's official acc-gw.linux.<arch> gateway binary, firewall zone
+# for OpenWrt 22.03+ (fw4), TUN mode cache repair, stale-ipset watchdog,
+# scheduled pause cron job, and multi-proxy coexistence daemons.
+
+USE_PROCD=1
+START=99
+STOP=15
+
+EXTRA_COMMANDS="takeover cleanup_legacy pause_now"
+EXTRA_HELP="	takeover	Stop a competing Leigod install and hand over cleanly
+	cleanup_legacy	Report redundant hand-made Leigod firewall rules; add 'apply' to remove
+	pause_now	Trigger a Leigod account pause immediately via Web API"
+
+CONF="accelerator"
+BIN_DIR="/usr/sbin/leigod"
+FALLBACK_BIN_DIR="/var/tmp/leigod"
+BIN_PREFIX="acc-gw.linux"
+BASE_URL="http://119.3.40.126/router_plugin"
+CORE_VER="1.3.0.30"
+CORE_CONF="/tmp/acc/acc_core_conf.json"
+
+SYNC="/usr/libexec/leigod/leigod-sync"
+SYNC_DIR="/usr/libexec/leigod/leigod-sync.d"
+DETECT="/usr/libexec/leigod/leigod-detect"
+WATCHDOG="/usr/libexec/leigod/leigod-watchdog"
+PAUSE_CMD="/usr/libexec/leigod/leigod-pause"
+
+# Known official SHA256 digests for acc-gw.linux.<arch> (v1.3.0.30)
+SHA_amd64="c26e2cde79ef21991834a94232520d1e5ac2df88a6382cb436a61865a8d9c15e"
+SHA_arm64="316a604645f4216276dc5642d5f638a005b342771fb436a3c63826d85c5b5c1b"
+SHA_arm="c904bb3f41910d50ae6e8abc1e2a0b73eed6d74fb5c3b55274b82e9d4662a426"
+SHA_mipsle="ac35cf6e19fc5028ac1da9921456726a14e0726339e89fe3e14c01a713140e57"
+
+lg_log() {
+	logger -t leigod -p daemon.info "$@"
+	echo "$@"
+}
+
+# ---------------------------------------------------------------- arch detect
+
+detect_endian() {
+	local probe b
+	for probe in /bin/busybox /bin/sh /sbin/init; do
+		[ -f "$probe" ] || continue
+		b=$(dd if="$probe" bs=1 skip=5 count=1 2>/dev/null | hexdump -v -e '1/1 "%d"' 2>/dev/null)
+		[ -z "$b" ] && b=$(dd if="$probe" bs=1 skip=5 count=1 2>/dev/null | hexdump -C 2>/dev/null | head -1 | awk '{print $2}')
+		[ -z "$b" ] && b=$(dd if="$probe" bs=1 skip=5 count=1 2>/dev/null | od -An -tu1 2>/dev/null | tr -d ' \n')
+		case "$b" in
+			1|01) echo "el"; return 0 ;;
+			2|02) echo "eb"; return 0 ;;
+		esac
+	done
+	echo "el"
+}
+
+detect_arch() {
+	case "$(uname -m)" in
+		x86_64|amd64)             echo "amd64" ;;
+		aarch64|arm64|armv8*)     echo "arm64" ;;
+		arm|armv5*|armv6*|armv7*) echo "arm" ;;
+		mips64el|mipsel)          echo "mipsle" ;;
+		mips)
+			[ "$(detect_endian)" = "el" ] && echo "mipsle" || echo ""
+			;;
+		*)                        echo "" ;;
+	esac
+}
+
+# Verify a downloaded binary is a valid ELF matching the requested architecture.
+elf_arch() {
+	local f="$1" m
+	[ -r "$f" ] || return 1
+	set -- $(hexdump -n 20 -v -e '20/1 "%u "' "$f" 2>/dev/null)
+	[ $# -ge 20 ] || return 1
+	# Magic: 0x7f 'E' 'L' 'F' (127 69 76 70)
+	[ "$1" = "127" ] && [ "$2" = "69" ] && [ "$3" = "76" ] && [ "$4" = "70" ] || return 1
+	if [ "$6" = "2" ]; then
+		m=$(( ${19} * 256 + ${20} ))
+	else
+		m=$(( ${19} + ${20} * 256 ))
+	fi
+	case "$m" in
+		62)  echo "amd64" ;;
+		183) echo "arm64" ;;
+		40)  echo "arm" ;;
+		8)   [ "$6" = "1" ] && echo "mipsle" || echo "mipseb" ;;
+		*)   echo "" ;;
+	esac
+}
+
+expected_sha256() {
+	case "$1" in
+		amd64)  echo "$SHA_amd64" ;;
+		arm64)  echo "$SHA_arm64" ;;
+		arm)    echo "$SHA_arm" ;;
+		mipsle) echo "$SHA_mipsle" ;;
+		*)      echo "" ;;
+	esac
+}
+
+# -------------------------------------------------------------------- download
+
+resolve_bin_dir() {
+	if mkdir -p "$BIN_DIR" 2>/dev/null && [ -w "$BIN_DIR" ]; then
+		echo "$BIN_DIR"
+	else
+		mkdir -p "$FALLBACK_BIN_DIR" 2>/dev/null
+		echo "$FALLBACK_BIN_DIR"
+	fi
+}
+
+fetch_file() {
+	local url="$1" dest="$2"
+	curl -L -f -s -k --connect-timeout 15 --max-time 120 "$url" -o "$dest" 2>/dev/null && [ -s "$dest" ] && return 0
+	wget -q --no-check-certificate -O "$dest" "$url" 2>/dev/null && [ -s "$dest" ] && return 0
+	uclient-fetch -q --no-check-certificate -O "$dest" "$url" 2>/dev/null && [ -s "$dest" ] && return 0
+	return 1
+}
+
+download_binary() {
+	local arch="$1" dir="$2" target tmp url want got bin_arch verify
+	target="$dir/${BIN_PREFIX}.${arch}"
+	tmp="/tmp/${BIN_PREFIX}.${arch}.download"
+	url="${BASE_URL}/${BIN_PREFIX}.${arch}"
+
+	lg_log "Downloading Leigod core ($arch) from $url ..."
+	rm -f "$tmp"
+	if ! fetch_file "$url" "$tmp"; then
+		lg_log "ERROR: failed to download $url. Check internet access and DNS."
+		rm -f "$tmp"
+		return 1
+	fi
+
+	bin_arch="$(elf_arch "$tmp")"
+	if [ "$bin_arch" != "$arch" ]; then
+		lg_log "ERROR: downloaded file is not a valid '$arch' ELF binary (detected: '${bin_arch:-invalid}')."
+		rm -f "$tmp"
+		return 1
+	fi
+
+	verify="$(uci -q get accelerator.base.verify_hash)"
+	[ -z "$verify" ] && verify=1
+	want="$(expected_sha256 "$arch")"
+	if [ "$verify" = "1" ] && [ -n "$want" ] && command -v sha256sum >/dev/null 2>&1; then
+		got="$(sha256sum "$tmp" 2>/dev/null | awk '{print $1}')"
+		if [ "$got" != "$want" ]; then
+			lg_log "ERROR: SHA256 mismatch for $arch (expected $want, got $got)."
+			lg_log "  If Leigod updated the upstream binary, disable 'Verify binary SHA256' in LuCI."
+			rm -f "$tmp"
+			return 1
+		fi
+	fi
+
+	mv -f "$tmp" "$target" || { rm -f "$tmp"; return 1; }
+	chmod +x "$target"
+	echo "version=$CORE_VER" > "$dir/version" 2>/dev/null
+	lg_log "Installed Leigod core to $target"
+	return 0
+}
+
+# ---------------------------------------------------- core mode cache repair
+
+# Switching between tproxy and tun leaves stale acc_mode / tproxy_ip values in
+# /tmp/acc/acc_core_conf.json. acc-gw reads that file back on restart and forks
+# its web subprocess with the old flags, causing port 5588 to fail to listen.
+repair_core_conf() {
+	local want_tun="$1" tmp
+	[ -s "$CORE_CONF" ] || return 0
+	command -v jq >/dev/null 2>&1 || return 0
+
+	tmp="${CORE_CONF}.tmp"
+	if [ "$want_tun" = "1" ]; then
+		if jq -e '(.acc_mode // 0) != 1 or ((.tproxy_ip // "") != "")' "$CORE_CONF" >/dev/null 2>&1; then
+			if jq '.acc_mode = 1 | .tproxy_ip = ""' "$CORE_CONF" > "$tmp" 2>/dev/null && [ -s "$tmp" ]; then
+				mv -f "$tmp" "$CORE_CONF"
+				lg_log "Repaired $CORE_CONF for TUN mode (acc_mode=1)."
+			else
+				rm -f "$tmp"
+			fi
+		fi
+	else
+		if jq -e '(.acc_mode // 0) != 2' "$CORE_CONF" >/dev/null 2>&1; then
+			if jq '.acc_mode = 2' "$CORE_CONF" > "$tmp" 2>/dev/null && [ -s "$tmp" ]; then
+				mv -f "$tmp" "$CORE_CONF"
+				lg_log "Repaired $CORE_CONF for TProxy mode (acc_mode=2)."
+			else
+				rm -f "$tmp"
+			fi
+		fi
+	fi
+}
+
+flush_stale_ipsets() {
+	local s
+	command -v ipset >/dev/null 2>&1 || return 0
+	for s in target_PC target_Phone target_Game target_Other direct_PC direct_Phone direct_Game direct_Other; do
+		ipset flush "$s" 2>/dev/null
+	done
+}
+
+# -------------------------------------------------------------------- firewall
+
+get_lg_fw_zone() {
+	local cfg="$1"
+	[ "$(uci -q get firewall.$cfg.name)" = "Leigod" ] || return
+	echo "$cfg"
+}
+
+get_lg_fw_forwarding() {
+	local cfg="$1"
+	[ "$(uci -q get firewall.$cfg.src)" = "lan" ] || return
+	[ "$(uci -q get firewall.$cfg.dest)" = "Leigod" ] || return
+	echo "$cfg"
+}
+
+add_firewall_rule() {
+	local addfw zone forwarding
+	addfw="$(uci -q get accelerator.base.addfw)"
+	[ -z "$addfw" ] && addfw=1
+	[ "$addfw" = "1" ] || return 0
+
+	config_load firewall
+	zone="$(config_foreach get_lg_fw_zone zone)"
+	forwarding="$(config_foreach get_lg_fw_forwarding forwarding)"
+
+	if [ -n "$zone" ] && [ -n "$forwarding" ]; then
+		return 0
+	fi
+
+	lg_log "Firewall: adding Leigod accept zone (tun_+)..."
+	if [ -z "$zone" ]; then
+		uci add firewall zone >/dev/null
+		uci set firewall.@zone[-1].name='Leigod'
+		uci set firewall.@zone[-1].input='ACCEPT'
+		uci set firewall.@zone[-1].output='ACCEPT'
+		uci set firewall.@zone[-1].forward='ACCEPT'
+		uci set firewall.@zone[-1].device='tun_+'
+		uci set firewall.@zone[-1].ifname='tun_+'
+	fi
+	if [ -z "$forwarding" ]; then
+		uci add firewall forwarding >/dev/null
+		uci set firewall.@forwarding[-1].src='lan'
+		uci set firewall.@forwarding[-1].dest='Leigod'
+	fi
+
+	if [ -n "$(uci changes firewall)" ]; then
+		uci commit firewall && /etc/init.d/firewall reload >/dev/null 2>&1
+		lg_log "Firewall: rules applied."
+	fi
+}
+
+del_firewall_rule() {
+	local zone forwarding deleted=0
+	config_load firewall
+	for forwarding in $(config_foreach get_lg_fw_forwarding forwarding); do
+		uci -q delete firewall.$forwarding && deleted=1
+	done
+	for zone in $(config_foreach get_lg_fw_zone zone); do
+		uci -q delete firewall.$zone && deleted=1
+	done
+	[ "$deleted" = "1" ] || return 0
+	if [ -n "$(uci changes firewall)" ]; then
+		uci commit firewall && /etc/init.d/firewall reload >/dev/null 2>&1
+		lg_log "Firewall: Leigod zone removed."
+	fi
+}
+
+# ---------------------------------------------------------- scheduled pause
+
+# Writes a clean cron entry calling leigod-pause. Credentials are never placed
+# on the cron command line; leigod-pause reads them directly from UCI.
+sync_schedule() {
+	local cron_file="/etc/crontabs/root"
+	local sched ptime hh mm want="" cur=""
+	sched="$(uci -q get accelerator.base.schedule_enabled)"
+	ptime="$(uci -q get accelerator.base.pause_time)"
+	[ -z "$ptime" ] && ptime="01:00"
+
+	mkdir -p /etc/crontabs
+	[ -f "$cron_file" ] || : > "$cron_file"
+
+	cur="$(grep -F "$PAUSE_CMD" "$cron_file" 2>/dev/null)"
+	if [ "$sched" = "1" ]; then
+		hh="${ptime%%:*}"
+		mm="${ptime#*:}"
+		# Strip leading zeros safely so cron gets plain integers (0-23, 0-59)
+		hh="$(echo "$hh" | sed 's/^0*\([0-9]\)/\1/')"
+		mm="$(echo "$mm" | sed 's/^0*\([0-9]\)/\1/')"
+		case "$hh:$mm" in
+			[0-9]:[0-9]|[0-9]:[0-5][0-9]|1[0-9]:[0-9]|1[0-9]:[0-5][0-9]|2[0-3]:[0-9]|2[0-3]:[0-5][0-9])
+				want="$mm $hh * * * $PAUSE_CMD"
+				;;
+			*)
+				lg_log "WARNING: invalid pause_time '$ptime'; scheduled pause disabled."
+				want=""
+				;;
+		esac
+	fi
+
+	[ "$cur" = "$want" ] && return 0
+
+	# Rewrite without legacy leigod-helper.sh or old leigod-pause entries
+	grep -vF "$PAUSE_CMD" "$cron_file" 2>/dev/null | grep -vF "leigod-helper.sh" > "${cron_file}.tmp"
+	[ -n "$want" ] && echo "$want" >> "${cron_file}.tmp"
+	mv -f "${cron_file}.tmp" "$cron_file"
+	/etc/init.d/cron reload >/dev/null 2>&1 || /etc/init.d/cron restart >/dev/null 2>&1
+	if [ -n "$want" ]; then
+		lg_log "Scheduled pause enabled at $ptime daily."
+	else
+		lg_log "Scheduled pause disabled."
+	fi
+}
+
+# --------------------------------------------------------------- coexistence
+
+coex_backends() {
+	local f
+	for f in "$SYNC_DIR"/*.sh; do
+		[ -f "$f" ] || continue
+		basename "$f" .sh
+	done
+}
+
+coex_var() {
+	( . "$SYNC_DIR/$1.sh" >/dev/null 2>&1; eval "printf '%s' \"\$$2\"" )
+}
+
+coex_installed() {
+	[ -f "$(coex_var "$1" CONFIG)" ]
+}
+
+coex_label() {
+	coex_var "$1" LABEL
+}
+
+start_coexistence() {
+	local b mode
+	for b in $(coex_backends); do
+		coex_installed "$b" || continue
+		mode="$(uci -q get "accelerator.base.${b}_mode")"
+		[ -z "$mode" ] && mode="cooperative"
+		[ "$mode" = "off" ] && continue
+
+		lg_log "$(coex_label "$b") integration: $mode"
+		procd_open_instance "leigod_sync_$b"
+		procd_set_param command "$SYNC" "$b" "$mode"
+		procd_set_param respawn
+		procd_set_param stdout 1
+		procd_set_param stderr 1
+		procd_close_instance
+	done
+}
+
+stop_coexistence() {
+	local b
+	for b in $(coex_backends); do
+		[ -x "$SYNC" ] && "$SYNC" "$b" cleanup >/dev/null 2>&1
+	done
+}
+
+# -------------------------------------------------------------------- service
+
+start_service() {
+	local enabled tun arch bin_dir bin watchdog det foreign
+
+	config_load "$CONF"
+	sync_schedule
+
+	enabled="$(uci -q get accelerator.base.enabled)"
+	[ -z "$enabled" ] && enabled=0
+	if [ "$enabled" != "1" ]; then
+		lg_log "Leigod Game Accelerator is disabled; not starting."
+		return 1
+	fi
+
+	# Ensure boot autostart stays enabled when UCI enabled=1
+	if ! enabled; then
+		enable
+		lg_log "Boot start was off although the service is enabled; turned it back on."
+	fi
+
+	arch="$(uci -q get accelerator.base.arch_force)"
+	[ -z "$arch" ] && arch="$(detect_arch)"
+	if [ -z "$arch" ]; then
+		lg_log "ERROR: unsupported CPU architecture '$(uname -m)'."
+		lg_log "Supported by Leigod: x86_64 (amd64), aarch64 (arm64), arm, mipsel (mipsle)."
+		return 1
+	fi
+
+	# Guard against competing external acc-gw installations
+	det=""
+	[ -x "$DETECT" ] && det="$("$DETECT" 2>/dev/null)"
+	foreign="$(echo "$det" | sed -n 's/^foreign=//p')"
+	if [ -n "$foreign" ]; then
+		lg_log "ERROR: another Leigod installation is already running: $foreign"
+		lg_log "Run '/etc/init.d/acc takeover' to hand over cleanly."
+		return 1
+	fi
+
+	bin_dir="$(resolve_bin_dir)"
+	bin="$bin_dir/${BIN_PREFIX}.${arch}"
+	if [ ! -x "$bin" ]; then
+		download_binary "$arch" "$bin_dir" || return 1
+	fi
+
+	tun="$(uci -q get accelerator.base.tun)"
+	[ -z "$tun" ] && tun=1
+
+	if [ "$tun" = "1" ] && [ ! -e /dev/net/tun ]; then
+		lg_log "WARNING: /dev/net/tun is missing. Install kmod-tun or TUN mode will fail."
+	fi
+
+	repair_core_conf "$tun"
+
+	procd_open_instance leigod
+	if [ "$tun" = "1" ]; then
+		lg_log "Starting $bin (--mode tun)"
+		procd_set_param command "$bin" --mode tun
+	else
+		lg_log "Starting $bin (tproxy mode)"
+		procd_set_param command "$bin"
+	fi
+	procd_set_param env PATH="/usr/sbin:/usr/bin:/sbin:/bin"
+	procd_set_param respawn
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_close_instance
+
+	# Stale target_*/direct_* ipset cleanup watchdog for TUN mode
+	watchdog="$(uci -q get accelerator.base.watchdog)"
+	[ -z "$watchdog" ] && watchdog=1
+	if [ "$tun" = "1" ] && [ "$watchdog" = "1" ] && [ -x "$WATCHDOG" ]; then
+		procd_open_instance leigod_watchdog
+		procd_set_param command "$WATCHDOG"
+		procd_set_param respawn
+		procd_set_param stdout 1
+		procd_set_param stderr 1
+		procd_close_instance
+	fi
+
+	add_firewall_rule
+	start_coexistence
+	lg_log "Started. Open the Leigod mobile app to bind this router."
+}
+
+stop_service() {
+	stop_coexistence
+	sync_schedule
+
+	# Keep the Leigod firewall zone across restarts so fw4 reload does not
+	# wipe runtime chains belonging to OpenClash / Nikki / HomeProxy.
+	local enabled
+	enabled="$(uci -q get accelerator.base.enabled)"
+	if [ "$enabled" = "1" ]; then
+		lg_log "Restart: leaving the Leigod firewall zone in place."
+		return 0
+	fi
+	del_firewall_rule
+}
+
+own_leigod_pids() {
+	local pid cmd exe
+	for pid in $(ls -1 /proc 2>/dev/null | grep -E '^[0-9]+$'); do
+		[ "$pid" = "$$" ] && continue
+		cmd="$(cat "/proc/$pid/cmdline" 2>/dev/null | tr '\0' ' ')"
+		case "$cmd" in
+			*"$BIN_DIR/$BIN_PREFIX"*|*"$FALLBACK_BIN_DIR/$BIN_PREFIX"*)
+				echo "$pid"
+				continue
+				;;
+		esac
+		exe="$(readlink "/proc/$pid/exe" 2>/dev/null)"
+		exe="${exe% (deleted)}"
+		case "$exe" in
+			"$BIN_DIR/$BIN_PREFIX"*|"$FALLBACK_BIN_DIR/$BIN_PREFIX"*)
+				echo "$pid"
+				;;
+		esac
+	done
+}
+
+# Wait for acc-gw and any forked -r acc / web subprocesses to exit completely,
+# then clean up stale ipsets if the service is being disabled.
+service_stopped() {
+	local pid n=0 left enabled
+	for pid in $(own_leigod_pids); do
+		kill "$pid" 2>/dev/null
+	done
+	while left="$(own_leigod_pids)" && [ -n "$left" ] && [ "$n" -lt 5 ]; do
+		[ "$n" -gt 0 ] || lg_log "Waiting for Leigod core to exit (pid $(echo $left))."
+		sleep 1
+		n=$((n + 1))
+		for pid in $left; do kill "$pid" 2>/dev/null; done
+	done
+	for pid in $(own_leigod_pids); do
+		kill -9 "$pid" 2>/dev/null && lg_log "Force-killed Leigod pid $pid."
+	done
+
+	enabled="$(uci -q get accelerator.base.enabled)"
+	if [ "$enabled" != "1" ]; then
+		flush_stale_ipsets
+	fi
+}
+
+reload_service() {
+	sync_schedule
+	if [ "$(uci -q get accelerator.base.enabled)" = "1" ]; then
+		start
+	else
+		stop
+	fi
+}
+
+service_triggers() {
+	procd_add_reload_trigger accelerator
+}
+
+# -------------------------------------------------------------- extra commands
+
+pause_now() {
+	if [ -x "$PAUSE_CMD" ]; then
+		"$PAUSE_CMD"
+	else
+		lg_log "ERROR: $PAUSE_CMD not found."
+		return 1
+	fi
+}
+
+legacy_fw_rules() {
+	local n dev
+	[ -n "$(config_foreach get_lg_fw_zone zone)" ] || return 0
+	for n in $(uci show firewall 2>/dev/null | sed -n 's/^firewall\.@rule\[\([0-9]*\)\]=rule$/\1/p'); do
+		dev="$(uci -q get firewall.@rule[$n].device)"
+		case "$dev" in
+			tun_PC|tun_Phone|tun_Game|tun_Other|tun_*) echo "$n" ;;
+		esac
+	done
+}
+
+cleanup_legacy() {
+	local apply="$1" n rules
+	config_load firewall
+	rules="$(legacy_fw_rules)"
+	if [ -z "$rules" ]; then
+		lg_log "No redundant Leigod firewall rules found."
+		return 0
+	fi
+	lg_log "Redundant firewall rules (superseded by the Leigod tun_+ zone):"
+	for n in $rules; do
+		lg_log "  firewall.@rule[$n] $(uci -q get firewall.@rule[$n].name) -> $(uci -q get firewall.@rule[$n].device)"
+	done
+	if [ "$apply" != "apply" ]; then
+		lg_log "Nothing changed. Re-run as '/etc/init.d/acc cleanup_legacy apply' to remove these."
+		return 0
+	fi
+	for n in $(echo "$rules" | sort -rn); do
+		uci -q delete firewall.@rule[$n] && lg_log "Deleted firewall.@rule[$n]."
+	done
+	if [ -n "$(uci changes firewall)" ]; then
+		uci commit firewall && /etc/init.d/firewall reload >/dev/null 2>&1
+		lg_log "Firewall reloaded. Cleanup complete."
+	fi
+}
+
+takeover() {
+	local pid exe cmd found=0
+	for pid in $(ls -1 /proc 2>/dev/null | grep -E '^[0-9]+$'); do
+		[ "$pid" = "$$" ] && continue
+		exe="$(readlink "/proc/$pid/exe" 2>/dev/null)"
+		exe="${exe% (deleted)}"
+		cmd="$(cat "/proc/$pid/cmdline" 2>/dev/null | tr '\0' ' ')"
+		case "$exe" in
+			"$BIN_DIR/$BIN_PREFIX"*|"$FALLBACK_BIN_DIR/$BIN_PREFIX"*) continue ;;
+			*acc-gw*)
+				kill "$pid" 2>/dev/null && { lg_log "Stopped foreign acc-gw (pid $pid: $exe)."; found=1; }
+				continue
+				;;
+		esac
+		case "$cmd" in
+			*plugin_monitor.sh*)
+				kill "$pid" 2>/dev/null && { lg_log "Stopped official Leigod monitor (pid $pid)."; found=1; }
+				;;
+		esac
+	done
+
+	if [ -f /etc/crontabs/root ] && grep -q 'plugin_monitor\.sh' /etc/crontabs/root 2>/dev/null; then
+		grep -v 'plugin_monitor\.sh' /etc/crontabs/root > /etc/crontabs/root.tmp
+		mv -f /etc/crontabs/root.tmp /etc/crontabs/root
+		/etc/init.d/cron reload >/dev/null 2>&1
+		lg_log "Removed legacy plugin_monitor.sh cron entry."
+		found=1
+	fi
+
+	if [ "$found" = "1" ]; then
+		sleep 2
+		lg_log "Takeover complete. Enable and start this service in LuCI."
+	else
+		lg_log "No competing Leigod installation found."
+	fi
+}

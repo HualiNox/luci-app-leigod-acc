@@ -1,0 +1,57 @@
+#!/bin/sh
+
+# Ensure every section hard-coded by acc-gw exists without clobbering user data.
+if [ ! -f /etc/config/accelerator ]; then
+	touch /etc/config/accelerator
+fi
+
+ensure_section() {
+	local sec="$1" typ="$2"
+	uci -q get "accelerator.$sec" >/dev/null 2>&1 || uci set "accelerator.$sec=$typ"
+}
+
+ensure_default() {
+	local key="$1" val="$2"
+	[ -n "$(uci -q get "accelerator.$key")" ] || uci set "accelerator.$key=$val"
+}
+
+ensure_section base system
+ensure_section bind bind
+ensure_section device hardware
+ensure_section Phone acceleration
+ensure_section PC acceleration
+ensure_section Game acceleration
+ensure_section Unknown acceleration
+
+ensure_default base.url 'https://opapi.nn.com/speed/router/plug/check'
+ensure_default base.heart 'https://opapi.nn.com/speed/router/heartbeat'
+ensure_default base.base_url 'https://opapi.nn.com/speed'
+ensure_default base.enabled '0'
+ensure_default base.tun '1'
+ensure_default base.neigh 'br-lan'
+ensure_default base.addfw '1'
+ensure_default base.watchdog '1'
+ensure_default base.verify_hash '1'
+ensure_default base.coex_tabs 'auto'
+ensure_default base.openclash_mode 'cooperative'
+ensure_default base.nikki_mode 'cooperative'
+ensure_default base.homeproxy_mode 'cooperative'
+ensure_default base.ssrplus_mode 'cooperative'
+ensure_default base.ua3f_mode 'cooperative'
+ensure_default base.sync_interval '5'
+ensure_default base.schedule_enabled '0'
+ensure_default base.pause_time '01:00'
+uci commit accelerator
+
+uci -q batch <<-EOF >/dev/null
+	delete ucitrack.@accelerator[-1]
+	add ucitrack accelerator
+	set ucitrack.@accelerator[-1].init=acc
+	commit ucitrack
+EOF
+
+chmod +x /etc/init.d/acc 2>/dev/null
+chmod +x /usr/libexec/leigod/* 2>/dev/null
+
+rm -f /tmp/luci-indexcache /tmp/luci-modulecache/* 2>/dev/null
+exit 0
