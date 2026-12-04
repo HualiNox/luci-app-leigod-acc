@@ -1,24 +1,29 @@
 #!/usr/bin/env python3
-"""Collect every translatable string in the package into a .pot template.
+"""Collect every translatable string in luci-app-leigod-acc into a .pot template.
 
-LuCI's own build ships i18n-scan.pl, but it needs the build tree. This does the
-same job for just this package: it reads the Lua sources for translate(...) and
-the views for the two template translation forms.
+Scans Lua sources for translate(...) and _(...), and LuCI views for <%:...%>,
+<%_...%> and <%=translate(...)%>.
 
-Usage: tools/i18n-scan.py [output.pot]     (default: po/templates/uugamebooster.pot)
+Usage: tools/i18n-scan.py [output.pot]
+       (default: luci-app-leigod-acc/po/templates/leigod.pot)
 """
+
 import os
 import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SRC = os.path.join(ROOT, "luci-app-uugamebooster", "luasrc")
-OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
-    ROOT, "po", "templates", "uugamebooster.pot")
+SRC = os.path.join(ROOT, "luci-app-leigod-acc", "luasrc")
+OUT = (
+    sys.argv[1]
+    if len(sys.argv) > 1
+    else os.path.join(ROOT, "luci-app-leigod-acc", "po", "templates", "leigod.pot")
+)
 
-# translate("a" .. "b") - the argument is often concatenated across lines, so the
-# whole call is matched first and the pieces joined afterwards.
-LUA_CALL = re.compile(r'translate\(\s*((?:"(?:[^"\\]|\\.)*"\s*(?:\.\.\s*)?)+)\)')
+# translate("a" .. "b") and _("menu")
+LUA_CALL = re.compile(
+    r'(?:translate|\b_)\(\s*((?:"(?:[^"\\]|\\.)*"\s*(?:\.\.\s*)?)+)\)'
+)
 LUA_PART = re.compile(r'"((?:[^"\\]|\\.)*)"')
 
 # <%:escaped%> and <%_raw%>
@@ -59,23 +64,27 @@ def collect():
         src = open(path, encoding="utf-8").read()
         for m in TPL.finditer(src):
             add(m.group(1), "%s:%d" % (rel, src.count("\n", 0, m.start()) + 1))
+        for m in LUA_CALL.finditer(src):
+            joined = "".join(LUA_PART.findall(m.group(1)))
+            add(joined, "%s:%d" % (rel, src.count("\n", 0, m.start()) + 1))
 
     return [(s, found[s]) for s in order]
 
 
 def po_escape(s):
-    return (s.replace("\\", "\\\\")
-             .replace('"', '\\"')
-             .replace("\n", "\\n")
-             .replace("\t", "\\t"))
+    return (
+        s.replace("\\", "\\\\")
+        .replace('"', '\\"')
+        .replace("\n", "\\n")
+        .replace("\t", "\\t")
+    )
 
 
 def main():
     entries = collect()
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w", encoding="utf-8", newline="\n") as f:
-        f.write('msgid ""\nmsgstr ""\n'
-                '"Content-Type: text/plain; charset=UTF-8\\n"\n\n')
+        f.write('msgid ""\nmsgstr ""\n"Content-Type: text/plain; charset=UTF-8\\n"\n\n')
         for text, where in entries:
             for w in where:
                 f.write("#: %s\n" % w)

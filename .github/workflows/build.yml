@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - master
+      - main
   workflow_dispatch:
     inputs:
       release:
@@ -16,44 +17,33 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  PACKAGE_NAME: luci-app-uugamebooster
-  PACKAGE_DIR: luci-app-uugamebooster
-  ZIG_VERSION: "0.13.0"
+  PACKAGE_NAME: luci-app-leigod-acc
+  PACKAGE_DIR: luci-app-leigod-acc
 
 permissions:
   contents: write
 
-# Pinned rather than ubuntu-latest, which migrates to Ubuntu 26 from
-# 2026-10-19. This builds release artifacts for routers, so the toolchain moving
-# under us unannounced is worth more than being on the newest image. Bump it
-# deliberately, having checked the SDK still builds.
 jobs:
-  # The packages people actually install. An OpenWrt SDK cannot build these:
-  # the view filters target five architectures at once, and the emulator is a
-  # prebuilt binary, so both are assembled out of tree by tools/.
   package:
-    name: Package
+    name: Package (ipk)
     runs-on: ubuntu-24.04
     steps:
       - name: Check out source
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
 
-      - name: Install zig
+      - name: Syntax check shell scripts
         run: |
-          curl -sSLo /tmp/zig.tar.xz \
-            "https://ziglang.org/download/${ZIG_VERSION}/zig-linux-x86_64-${ZIG_VERSION}.tar.xz"
-          mkdir -p "$HOME/zig"
-          tar xf /tmp/zig.tar.xz -C "$HOME/zig" --strip-components=1
-          echo "$HOME/zig" >> "$GITHUB_PATH"
-
-      - name: Build the view filters
-        run: |
-          sh tools/build-preload.sh
-          ls -l payload/preload/
+          for f in \
+            "${PACKAGE_DIR}/root/etc/init.d/acc" \
+            "${PACKAGE_DIR}/root/etc/uci-defaults/45_luci-leigod" \
+            "${PACKAGE_DIR}"/root/usr/libexec/leigod/leigod-* \
+            "${PACKAGE_DIR}"/root/usr/libexec/leigod/leigod-sync.d/*.sh
+          do
+            [ -f "$f" ] || continue
+            sh -n "$f"
+          done
 
       - name: Check the translation catalogue
-        # Every string the sources ask for has to be in the .po, and every
-        # string in the .po has to still exist in the sources.
         run: |
           python3 tools/i18n-scan.py /tmp/scanned.pot
           python3 - <<'EOF'
@@ -62,7 +52,7 @@ jobs:
           from po2lmo import parse_po, unescape
           pot = open("/tmp/scanned.pot", encoding="utf-8").read()
           want = [unescape(m) for m in re.findall(r'^msgid "(.*)"$', pot, re.M) if m]
-          have = dict(parse_po("luci-app-uugamebooster/po/zh_Hans/uugamebooster.po"))
+          have = dict(parse_po("luci-app-leigod-acc/po/zh_Hans/leigod.po"))
           missing = [w for w in want if w not in have]
           stale = [k for k in have if k not in want]
           for m in missing:
@@ -73,27 +63,19 @@ jobs:
           sys.exit(1 if (missing or stale) else 0)
           EOF
 
-      - name: Build both flavours
-        # No output name given, so mkipk.py names each file from the version in
-        # the Makefile. Release assets then say which build they are.
+      - name: Build universal all.ipk
         run: |
           mkdir -p dist
           cd dist
-          python3 ../tools/mkipk.py --arch x86_64
-          python3 ../tools/mkipk.py --arch all
+          python3 ../tools/mkipk.py
           ls -l
 
-      - name: Upload packages
-        uses: actions/upload-artifact@v7
+      - name: Upload ipk
+        uses: actions/upload-artifact@v4
         with:
-          name: uugamebooster-packages
+          name: leigod-packages
           path: dist/*.ipk
 
-  # The APK flavour, for snapshot builds that use apk instead of opkg, plus a
-  # check that the Makefile and the feed dependencies still work - they are only
-  # exercised here. The view filters are compiled in first, so what comes out is
-  # a complete package; only the emulator is missing, and that is downloaded and
-  # checksummed on first use of the emulated build.
   sdk:
     name: SDK build (${{ matrix.target.name }})
     runs-on: ubuntu-24.04
@@ -111,7 +93,7 @@ jobs:
             sdk_dir: SNAPSDK
     steps:
       - name: Check out source
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
 
       - name: Install build dependencies
         env:
@@ -120,29 +102,11 @@ jobs:
           sudo apt-get update
           sudo apt-get -y install curl git tar zstd python3 python3-pyelftools python3-setuptools
 
-      - name: Install zig
-        run: |
-          curl -sSLo /tmp/zig.tar.xz \
-            "https://ziglang.org/download/${ZIG_VERSION}/zig-linux-x86_64-${ZIG_VERSION}.tar.xz"
-          mkdir -p "$HOME/zig"
-          tar xf /tmp/zig.tar.xz -C "$HOME/zig" --strip-components=1
-          echo "$HOME/zig" >> "$GITHUB_PATH"
-
-      - name: Compile the view filters into the package
-        # luci.mk packages everything under root/, so this is all it takes for an
-        # SDK build to carry them.
-        run: |
-          sh tools/build-preload.sh "${PACKAGE_DIR}/root/usr/lib/uuplugin"
-          ls -l "${PACKAGE_DIR}/root/usr/lib/uuplugin/"
-
-      - name: Compile the translation into the package
-        # luci.mk puts the catalogue in a luci-i18n package of its own, which is
-        # never released, so apk installs came up in English. Carried under
-        # root/ it ships in the main package, as it does in mkipk.py's ipk.
+      - name: Compile translation into main package
         run: |
           mkdir -p "${PACKAGE_DIR}/root/usr/lib/lua/luci/i18n"
-          python3 tools/po2lmo.py "${PACKAGE_DIR}/po/zh_Hans/uugamebooster.po" \
-            "${PACKAGE_DIR}/root/usr/lib/lua/luci/i18n/uugamebooster.zh-cn.lmo"
+          python3 tools/po2lmo.py "${PACKAGE_DIR}/po/zh_Hans/leigod.po" \
+            "${PACKAGE_DIR}/root/usr/lib/lua/luci/i18n/leigod.zh-cn.lmo"
 
       - name: Download the OpenWrt SDK
         run: |
@@ -181,46 +145,37 @@ jobs:
           cd tmp/${{ matrix.target.sdk_dir }}
           make "package/${PACKAGE_NAME}/compile" V=s
 
-      - name: Confirm the SDK produced a complete package
-        # luci.mk runs po2lmo itself, so the catalogue check also confirms the po
-        # file is valid input for the real tool and not just for ours.
+      - name: Verify SDK package contents
         run: |
           cd tmp/${{ matrix.target.sdk_dir }}
-          find . -path '*/luci-i18n-uugamebooster-zh-cn/usr/lib/lua/luci/i18n/uugamebooster.zh-cn.lmo' -print -quit | grep . \
-            || { echo "no catalogue produced by the SDK build"; exit 1; }
-          find . -path '*/luci-app-uugamebooster/usr/lib/lua/luci/i18n/uugamebooster.zh-cn.lmo' -print -quit | grep . \
-            || { echo "catalogue missing from the main package"; exit 1; }
-          find . -name 'uu-view-preload-aarch64.so' -print -quit | grep . \
-            || { echo "view filters missing from the SDK build"; exit 1; }
-          find . -path '*/luci-app-uugamebooster/usr/libexec/uuplugin/uu-sync.d/ssrplus.sh' -print -quit | grep . \
-            || { echo "SSR+ coexistence backend missing from the main package"; exit 1; }
+          find . -path '*/luci-app-leigod-acc/usr/lib/lua/luci/i18n/leigod.zh-cn.lmo' -print -quit | grep . \
+            || { echo "catalogue missing from main package"; exit 1; }
+          find . -path '*/luci-app-leigod-acc/usr/libexec/leigod/leigod-sync.d/ssrplus.sh' -print -quit | grep . \
+            || { echo "coexistence backend missing"; exit 1; }
 
       - name: Collect the package
         run: |
           mkdir -p out
           find "tmp/${{ matrix.target.sdk_dir }}/bin" \
-            -name "luci-app-uugamebooster*.${{ matrix.target.name }}" \
+            -name "luci-app-leigod-acc*.${{ matrix.target.name }}" \
             -exec cp {} out/ \;
           ls -l out/
 
-      # Only the apk is kept. The ipk from here would collide with the one built
-      # by mkipk.py, which is the same package plus the bundled emulator.
-      - name: Upload the apk
+      - name: Upload apk
         if: ${{ matrix.target.name == 'apk' }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v4
         with:
-          name: uugamebooster-apk
+          name: leigod-apk
           path: out/*.apk
           if-no-files-found: error
 
   release:
-    # Only ever publishes when a human explicitly asks for it.
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.release }}
     runs-on: ubuntu-24.04
     needs: [package, sdk]
     steps:
       - name: Check out source
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
 
       - name: Read version
         id: version
@@ -229,35 +184,28 @@ jobs:
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
       - name: Download artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@v4
         with:
           merge-multiple: true
           path: ./
 
       - name: Create release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.version.outputs.version }}
           token: ${{ secrets.GITHUB_TOKEN }}
           body: |
-            LuCI app for the NetEase UU Game Booster: PC and phone boosting,
-            OpenClash coexistence, a device list, and an English or Chinese UI
-            following LuCI's language setting.
+            LuCI app for Leigod Game Accelerator on OpenWrt:
+            - Native x86_64, aarch64, arm and mipsel support (downloads official `acc-gw` binary on first start)
+            - OpenWrt 22.03+ (fw4) firewall zone, TUN mode cache repair & stale ipset watchdog
+            - Multi-proxy coexistence with OpenClash, Nikki, HomeProxy, SSR+ and UA3F
+            - Fixed daily scheduled pause via Leigod Web API
+            - English & Simplified Chinese UI
 
-            Two flavours:
-
-            | File | For |
-            |---|---|
-            | `..._x86_64.ipk` | x86_64 routers on opkg. Bundles the emulator, so the vendor build needs no extra download. |
-            | `..._all.ipk` | Any other target on opkg. The vendor build runs natively where the CPU matches; on x86_64 the emulator is downloaded on first use. |
-            | `....apk` | Snapshot builds, which use apk rather than opkg. |
-
+            ```bash
+            opkg install luci-app-leigod-acc_*_all.ipk
+            apk add --allow-untrusted luci-app-leigod-acc*.apk
             ```
-            opkg install luci-app-uugamebooster_*.ipk
-            apk add --allow-untrusted luci-app-uugamebooster*.apk
-            ```
-
-            Every dependency is declared, so there is nothing to fetch by hand.
           files: |
-            luci-app-uugamebooster_*.ipk
-            luci-app-uugamebooster*.apk
+            luci-app-leigod-acc_*.ipk
+            luci-app-leigod-acc*.apk
