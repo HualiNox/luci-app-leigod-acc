@@ -47,19 +47,25 @@ count_nonempty_lines() {
 	awk 'NF > 0 { n++ } END { print n + 0 }' "$path" 2>/dev/null
 }
 
-# Collect active acceleration session info (node, area, name, delay, loss, rate limits)
+# Collect active acceleration session info (node, area, name, delay, loss, rate limits),
+# proxy-route traffic speed (via tun_* counters or nftables inet leigod_stat),
 # and resolve boosted IPs to DHCP hostnames using OpenWrt's built-in ucode.
 collect_runtime_sessions() {
 	local boosted_ips="$1"
 	local running="$2"
+	local mode="$3"
+	local tun_ifs="$4"
 
 	command -v ucode >/dev/null 2>&1 || return 0
 
 	ucode -e '
-		import { readfile, open, stat } from "fs";
+		import { readfile, writefile, open, stat, lsdir, readlink, popen, rename, unlink } from "fs";
 
 		let boostedRaw = ARGV[0] || "";
 		let isRunning = ARGV[1] == "1";
+		let runMode = ARGV[2] || "";
+		let tunRaw = ARGV[3] || "";
+		let rateFile = "/tmp/leigod-route-rate.json";
 
 		function cleanStr(s) {
 			if (s == null) return "";
@@ -87,6 +93,47 @@ collect_runtime_sessions() {
 			return data;
 		}
 
+		function isLanIp(ip) {
+			return match(ip, /^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)/) != null;
+		}
+
+		function parseHexAddr(ap) {
+			let p = split(ap, ":");
+			if (length(p) != 2 || length(p[0]) != 8) return null;
+			let h = p[0];
+			return {
+				ip: sprintf("%d.%d.%d.%d",
+					hex(substr(h, 6, 2)),
+					hex(substr(h, 4, 2)),
+					hex(substr(h, 2, 2)),
+					hex(substr(h, 0, 2))),
+				port: hex(p[1])
+			};
+		}
+
+		function runCmdOut(cmd) {
+			let fp = popen(cmd, "r");
+			if (!fp) return "";
+			let out = fp.read("all") || "";
+			fp.close();
+			return out;
+		}
+
+		function runNftScript(script) {
+			let fp = popen("nft -f - >/dev/null 2>&1", "w");
+			if (!fp) return false;
+			fp.write(script);
+			fp.close();
+			return true;
+		}
+
+		function cleanupStat() {
+			if (stat(rateFile)) {
+				unlink(rateFile);
+				system("nft delete table inet leigod_stat >/dev/null 2>&1");
+			}
+		}
+
 		let ipNames = {};
 		let macNames = {};
 		let leasesTxt = readfile("/tmp/dhcp.leases") || "";
@@ -108,17 +155,27 @@ collect_runtime_sessions() {
 			printf("BOOST|%s|%s\n", ip, ipNames[ip] || "");
 		}
 
-		if (!isRunning)
+		if (!isRunning) {
+			cleanupStat();
 			exit(0);
+		}
 
 		let confTxt = readfile("/tmp/acc/acc_core_conf.json");
-		if (!confTxt)
+		if (!confTxt) {
+			cleanupStat();
 			exit(0);
+		}
 
 		let conf;
-		try { conf = json(confTxt); } catch (e) { exit(0); }
-		if (!conf || type(conf.acceleration) != "array")
+		try { conf = json(confTxt); } catch (e) { cleanupStat(); exit(0); }
+		if (!conf || type(conf.acceleration) != "array") {
+			cleanupStat();
 			exit(0);
+		}
+
+		let activeCats = 0;
+		let relayIps = {};
+		let listenUdpPorts = {};
 
 		for (let entry in conf.acceleration) {
 			if (type(entry) != "object") continue;
@@ -127,6 +184,17 @@ collect_runtime_sessions() {
 				if (type(item) != "object") continue;
 				let stVal = item.state != null ? sprintf("%s", item.state) : "1";
 				if (stVal != "1" && stVal != "3") continue;
+
+				activeCats++;
+
+				let dataTxt = readfile("/tmp/acc/" + catKey + "_acc_data.json");
+				if (dataTxt) {
+					try {
+						let dj = json(dataTxt);
+						if (dj && dj.basic_info && dj.basic_info.listen_udp_port)
+							listenUdpPorts[int(dj.basic_info.listen_udp_port)] = true;
+					} catch (e) {}
+				}
 
 				let accConf = null;
 				if (type(item.acc_conf) == "string" && item.acc_conf != "") {
@@ -169,12 +237,17 @@ collect_runtime_sessions() {
 					if (txt == "") continue;
 					let lines = split(txt, "\n");
 					for (let i = length(lines) - 1; i >= 0; i--) {
-						let m = match(lines[i], /server\([^)]*\):([^ \t]+).*?lost_persent:([0-9]+)\s+average_delay:([0-9]+)/);
-						if (m) {
-							node = cleanStr(m[1]);
-							lossPct = int(m[2]);
-							delayMs = int(m[3]);
-							break;
+						let ln = lines[i];
+						let mr = match(ln, /(server\([^)]*\):|to s5 server |connect dest:|node:)([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+):[0-9]+/);
+						if (mr && !isLanIp(mr[2]))
+							relayIps[mr[2]] = true;
+						if (node == "") {
+							let m = match(ln, /server\([^)]*\):([^ \t]+).*lost_persent:([0-9]+)\s+average_delay:([0-9]+)/);
+							if (m) {
+								node = cleanStr(m[1]);
+								lossPct = int(m[2]);
+								delayMs = int(m[3]);
+							}
 						}
 					}
 					if (node != "") break;
@@ -203,6 +276,12 @@ collect_runtime_sessions() {
 					}
 				}
 
+				if (node != "") {
+					let nm = match(node, /^([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)(:|$)/);
+					if (nm && !isLanIp(nm[1]))
+						relayIps[nm[1]] = true;
+				}
+
 				let devList = [];
 				if (type(item.all_devices) == "array") {
 					for (let dv in item.all_devices) {
@@ -223,7 +302,177 @@ collect_runtime_sessions() {
 					join(", ", devList));
 			}
 		}
-	' "$boosted_ips" "$running" 2>/dev/null
+
+		if (activeCats == 0) {
+			cleanupStat();
+			exit(0);
+		}
+
+		let gotCounters = false;
+		let rxBytes = 0;
+		let txBytes = 0;
+
+		let tunList = [];
+		for (let tif in split(trim(tunRaw), /\s+/)) {
+			if (tif != "") push(tunList, tif);
+		}
+
+		if (runMode == "tun" && length(tunList) > 0) {
+			for (let tif in tunList) {
+				let rxb = readfile("/sys/class/net/" + tif + "/statistics/rx_bytes");
+				let txb = readfile("/sys/class/net/" + tif + "/statistics/tx_bytes");
+				if (rxb != null) rxBytes += int(trim(rxb));
+				if (txb != null) txBytes += int(trim(txb));
+			}
+			gotCounters = true;
+		} else {
+			let accInodes = {};
+			for (let pid in (lsdir("/proc") || [])) {
+				if (!match(pid, /^[0-9]+$/)) continue;
+				let cmd = readfile("/proc/" + pid + "/cmdline") || "";
+				if (index(cmd, "acc-gw") >= 0 && index(cmd, "-r\0acc") >= 0) {
+					for (let fd in (lsdir("/proc/" + pid + "/fd") || [])) {
+						let tgt = readlink("/proc/" + pid + "/fd/" + fd);
+						let sm = match(tgt || "", /^socket:\[([0-9]+)\]$/);
+						if (sm) accInodes[sm[1]] = true;
+					}
+				}
+			}
+
+			if (length(keys(accInodes)) > 0) {
+				for (let line in split(readfile("/proc/net/tcp") || "", "\n")) {
+					let f = split(trim(line), /\s+/);
+					if (length(f) < 10 || !accInodes[f[9]] || f[3] != "01") continue;
+					let rem = parseHexAddr(f[2]);
+					if (rem && !isLanIp(rem.ip))
+						relayIps[rem.ip] = true;
+				}
+				let udpPorts = {};
+				for (let line in split(readfile("/proc/net/udp") || "", "\n")) {
+					let f = split(trim(line), /\s+/);
+					if (length(f) < 10 || !accInodes[f[9]]) continue;
+					let loc = parseHexAddr(f[1]);
+					if (loc && loc.port > 0 && !listenUdpPorts[loc.port])
+						udpPorts[loc.port] = true;
+				}
+				if (length(keys(udpPorts)) > 0) {
+					for (let line in split(readfile("/proc/net/nf_conntrack") || "", "\n")) {
+						let hm = match(line, /^ipv4[[:space:]]+2[[:space:]]+udp[[:space:]]+/);
+						if (!hm) continue;
+						let cm = match(line, /src=([0-9.]+)[[:space:]]+dst=([0-9.]+)[[:space:]]+sport=([0-9]+)/);
+						if (cm && udpPorts[int(cm[3])] && !isLanIp(cm[2]))
+							relayIps[cm[2]] = true;
+					}
+				}
+			}
+
+			let ipList = sort(keys(relayIps));
+			if (length(ipList) > 0 && (stat("/usr/sbin/nft") || stat("/sbin/nft"))) {
+				let cTxt = runCmdOut("nft -j list counters table inet leigod_stat 2>/dev/null");
+				let cj = null;
+				if (cTxt != "") {
+					try { cj = json(cTxt); } catch (e) {}
+				}
+
+				if (!cj || type(cj.nftables) != "array") {
+					let script = sprintf(
+						"table inet leigod_stat {\n" +
+						"\tcounter rx { }\n" +
+						"\tcounter tx { }\n" +
+						"\tset relay_ips {\n" +
+						"\t\ttype ipv4_addr\n" +
+						"\t\telements = { %s }\n" +
+						"\t}\n" +
+						"\tchain input {\n" +
+						"\t\ttype filter hook input priority 0; policy accept;\n" +
+						"\t\tip saddr @relay_ips counter name \"rx\"\n" +
+						"\t}\n" +
+						"\tchain output {\n" +
+						"\t\ttype filter hook output priority 0; policy accept;\n" +
+						"\t\tip daddr @relay_ips counter name \"tx\"\n" +
+						"\t}\n" +
+						"}\n",
+						join(", ", ipList));
+					runNftScript(script);
+					cTxt = runCmdOut("nft -j list counters table inet leigod_stat 2>/dev/null");
+					cj = null;
+					if (cTxt != "") {
+						try { cj = json(cTxt); } catch (e) {}
+					}
+				} else {
+					let sTxt = runCmdOut("nft -j list set inet leigod_stat relay_ips 2>/dev/null");
+					let sj = null;
+					let curSet = [];
+					if (sTxt != "") {
+						try { sj = json(sTxt); } catch (e) {}
+					}
+					if (sj && type(sj.nftables) == "array") {
+						for (let item in sj.nftables) {
+							if (item && item.set && type(item.set.elem) == "array") {
+								for (let el in item.set.elem) {
+									if (type(el) == "string") push(curSet, el);
+								}
+							}
+						}
+					}
+					if (join(",", sort(curSet)) != join(",", ipList)) {
+						let upd = sprintf(
+							"flush set inet leigod_stat relay_ips\n" +
+							"add element inet leigod_stat relay_ips { %s }\n",
+							join(", ", ipList));
+						runNftScript(upd);
+					}
+				}
+
+				if (cj && type(cj.nftables) == "array") {
+					let hasRx = false, hasTx = false;
+					for (let item in cj.nftables) {
+						if (!item || type(item.counter) != "object") continue;
+						if (item.counter.name == "rx") {
+							rxBytes = int(item.counter.bytes || 0);
+							hasRx = true;
+						} else if (item.counter.name == "tx") {
+							txBytes = int(item.counter.bytes || 0);
+							hasTx = true;
+						}
+					}
+					if (hasRx && hasTx)
+						gotCounters = true;
+				}
+			}
+		}
+
+		if (gotCounters) {
+			let clk = clock(true);
+			let nowMs = clk[0] * 1000 + int(clk[1] / 1000000);
+			let prev = null;
+			let prevTxt = readfile(rateFile);
+			if (prevTxt) {
+				try { prev = json(prevTxt); } catch (e) {}
+			}
+			let rxBps = -1, txBps = -1;
+			let dtMs = prev ? (nowMs - int(prev.ms || 0)) : 0;
+			let saveNew = false;
+
+			if (!prev || dtMs <= 0 || dtMs > 15000 || rxBytes < int(prev.rx || 0) || txBytes < int(prev.tx || 0)) {
+				saveNew = true;
+			} else if (dtMs < 800) {
+				rxBps = prev.rx_bps != null ? int(prev.rx_bps) : -1;
+				txBps = prev.tx_bps != null ? int(prev.tx_bps) : -1;
+			} else {
+				rxBps = int(((rxBytes - int(prev.rx)) * 1000.0) / dtMs);
+				txBps = int(((txBytes - int(prev.tx)) * 1000.0) / dtMs);
+				saveNew = true;
+			}
+
+			if (saveNew) {
+				let tmpFile = rateFile + ".tmp";
+				writefile(tmpFile, sprintf("%J", { ms: nowMs, rx: rxBytes, tx: txBytes, rx_bps: rxBps, tx_bps: txBps }));
+				rename(tmpFile, rateFile);
+			}
+			printf("RATE|%d|%d|%d|%d\n", rxBps, txBps, rxBytes, txBytes);
+		}
+	' "$boosted_ips" "$running" "$mode" "$tun_ifs" 2>/dev/null
 }
 
 handle_status() {
@@ -236,6 +485,7 @@ handle_status() {
 	local st_openclash="" st_nikki="" st_homeproxy="" st_ssrplus="" st_ua3f=""
 	local id label installed state p_running p_mode exempted
 	local extra rec_type f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14
+	local rate_rx_bps="" rate_tx_bps="" rate_rx_bytes="" rate_tx_bytes=""
 
 	det=$(/usr/libexec/leigod/leigod-detect 2>/dev/null)
 	while IFS= read -r line; do
@@ -289,7 +539,7 @@ EOF
 		last_pause=$(tr -d '\r\n' < /var/run/leigod-pause.last 2>/dev/null)
 	fi
 
-	extra=$(collect_runtime_sessions "$boosted" "$running")
+	extra=$(collect_runtime_sessions "$boosted" "$running" "$mode" "$tun")
 
 	json_init
 	json_add_boolean "running" "$running"
@@ -353,6 +603,25 @@ EOF
 $extra
 EOF
 	json_close_array
+
+	while IFS='|' read -r rec_type f1 f2 f3 f4; do
+		[ "$rec_type" = "RATE" ] || continue
+		rate_rx_bps="$f1"
+		rate_tx_bps="$f2"
+		rate_rx_bytes="$f3"
+		rate_tx_bytes="$f4"
+		break
+	done <<EOF
+$extra
+EOF
+	if [ -n "$rate_rx_bytes" ]; then
+		json_add_object "route_traffic"
+			json_add_int "rx_bps" "${rate_rx_bps:--1}"
+			json_add_int "tx_bps" "${rate_tx_bps:--1}"
+			json_add_int "rx_bytes" "$rate_rx_bytes"
+			json_add_int "tx_bytes" "$rate_tx_bytes"
+		json_close_object
+	fi
 
 	json_add_array "sync"
 	while IFS='|' read -r id label installed; do

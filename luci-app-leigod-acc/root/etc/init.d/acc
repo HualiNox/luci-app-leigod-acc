@@ -435,6 +435,7 @@ cleanup_acc_rules() {
 	# Clean native nftables tproxy table used by acc-gw.router.*
 	if command -v nft >/dev/null 2>&1; then
 		nft delete table inet tproxy_table 2>/dev/null || true
+		nft delete table inet leigod_stat 2>/dev/null || true
 	fi
 
 	# Clean iptables GAMEACC chains (used by iptables backend or tun mode)
@@ -470,6 +471,7 @@ cleanup_acc_rules() {
 		ip -4 route flush table 100 2>/dev/null || true
 		ip -4 route flush table 99 2>/dev/null || true
 	fi
+	rm -f /tmp/leigod-route-rate.json /tmp/leigod-route-rate.json.tmp
 }
 
 kill_stray_acc() {

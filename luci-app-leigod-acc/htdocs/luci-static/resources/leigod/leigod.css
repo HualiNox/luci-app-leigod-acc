@@ -1,9 +1,20 @@
+#lg-status .cbi-value {
+    align-items: flex-start;
+}
+#lg-status .cbi-value > .cbi-value-title,
+#lg-status .cbi-value > .cbi-value-field {
+    padding-top: 0.4rem;
+    padding-bottom: 0.4rem;
+}
+#lg-status .cbi-value > .cbi-value-title {
+    line-height: 1.7;
+}
+
 #lg-status .lg-dot {
     display: inline-block;
     width: 0.55em;
     height: 0.55em;
     border-radius: 50%;
-    margin-right: 0.35em;
     background: rgba(128, 128, 128, 0.45);
     vertical-align: middle;
     flex: 0 0 auto;
@@ -34,14 +45,26 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.3em 0.55em;
+    gap: 0.35em 0.55em;
+    min-height: 1.7em;
     line-height: 1.5;
 }
 #lg-status .lg-line + .lg-line {
     margin-top: 0.35em;
 }
+#lg-status .lg-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4em;
+}
 #lg-status .ifacebadge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3em;
     margin: 0;
+    padding-top: 0.15em;
+    padding-bottom: 0.15em;
+    line-height: 1.4;
     white-space: nowrap;
 }
 #lg-status .lg-muted {

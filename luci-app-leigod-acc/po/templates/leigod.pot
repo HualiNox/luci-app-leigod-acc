@@ -23,24 +23,24 @@ msgid "Idle"
 msgstr ""
 
 #: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:92
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:177
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:705
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:209
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:762
 msgid "Game Consoles"
 msgstr ""
 
 #: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:93
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:178
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:210
 msgid "PC"
 msgstr ""
 
 #: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:94
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:179
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:707
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:211
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:764
 msgid "Phones"
 msgstr ""
 
 #: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:95
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:180
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:212
 msgid "Other"
 msgstr ""
 
@@ -100,512 +100,527 @@ msgstr ""
 msgid "Unlimited"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:148
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:175
 msgid "Ready"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:153
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:182
 msgid "Starting"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:154
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:184
 msgid "waiting for control port 5588"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:159
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:190
 msgid "Not running"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:162
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:194
 msgid "Service"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:166
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:198
 msgid "TUN mode"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:167
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:199
 msgid "TProxy mode"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:172
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:204
 msgid "Running"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:176
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:208
 msgid "Categories"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:186
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:218
 msgid "Tunnel"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:188
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:220
 msgid "none yet"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:211
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:243
 msgid "fwmark"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:213
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:215
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:245
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:247
 msgid "Boosted devices"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:216
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:248
 msgid "none - start acceleration in the Leigod app"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:242
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:274
 msgid "Game ID"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:243
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:275
 msgid "Devices"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:258
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:290
 msgid "loss"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:277
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:309
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:338
 msgid "Down"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:278
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:310
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:343
 msgid "Up"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:279
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:311
 msgid "Play"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:280
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:312
 msgid "Data"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:281
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:313
 msgid "CDN"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:292
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:324
 msgid "Active nodes"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:294
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:326
 msgid "Rate limit"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:304
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:333
+msgid "Session traffic"
+msgstr ""
+
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:336
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:348
+msgid "Proxy speed"
+msgstr ""
+
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:349
+msgid "Measuring"
+msgstr ""
+
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:361
 msgid "left alone"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:313
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:370
 msgid "not running"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:326
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:383
 msgid "devices excluded"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:326
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:383
 msgid "devices split"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:329
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:386
 msgid "nothing to exempt"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:335
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:392
 msgid "Only its TUN mode with auto-redirect is handled."
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:340
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:529
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:397
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:586
 msgid "Coexistence"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:346
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:403
 msgid "Last scheduled pause"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:352
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:409
 msgid "Will not start after a reboot"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:354
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:411
 msgid "Boot start is off although the service is enabled. Save & Apply, or run"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:358
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:415
 msgid "to turn it back on."
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:364
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:421
 msgid "Conflicting Leigod installation"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:368
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:425
 msgid "Run"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:372
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:429
 msgid "to hand over cleanly."
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:378
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:435
 msgid "UPnP (miniupnpd) is not running"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:380
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:437
 msgid "The Leigod mobile app relies on UPnP to discover this router on the LAN. Enable UPnP if the app cannot find your router."
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:393
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:450
 msgid "Leigod and transparent proxies both intercept LAN traffic in netfilter. Without coexistence rules one silently overrides the other. This engine inserts temporary nftables return rules at the head of each proxy's chains only while a device is actively accelerated, and removes them automatically once acceleration stops."
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:398
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:455
 msgid "Split the traffic"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:400
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:457
 msgid "exempts packets marked by Leigod (tproxy_table / GAMEACC), routed into tun_*, or outside Leigod's direct_* bypass list. Non-game traffic stays on the proxy."
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:403
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:658
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:460
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:715
 msgid "Take whole devices off the proxy"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:405
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:462
 msgid "the blunt fallback: a boosted device skips the proxy completely while accelerated, and returns to the proxy once stopped."
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:408
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:659
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:465
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:716
 msgid "Leave it alone"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:410
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:467
 msgid "no rules are injected into this proxy."
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:418
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:475
 msgid "Quick start"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:421
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:478
 msgid "Under General, tick Enable, keep TProxy mode (nftables native on OpenWrt 22.03+) selected, and click Save & Apply. On first start the router automatically downloads the official acc-gw.router bundle for your CPU architecture."
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:424
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:481
 msgid "Wait for the Status panel above to show Ready. Make sure UPnP (miniupnpd) is enabled and your phone is on the same LAN (set any downstream wireless router to AP mode)."
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:427
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:484
 msgid "Install the Leigod mobile app, log in, scan or discover this router, and start accelerating a category (Console, PC, Phone or VR)."
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:430
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:487
 msgid "Check LAN Device Classification below if a device is listed under Unclassified, and disable Private / Random MAC address on devices you want to accelerate."
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:436
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:493
 msgid "Download Leigod App"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:440
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:497
 msgid "Router Binding Guide"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:443
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:500
 msgid "Notes for phones and proxy coexistence"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:448
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:505
 msgid "use redir-host DNS mode, or add game consoles to OpenClash's LAN bypass list when using fake-ip so Leigod sees real game server IP addresses."
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:451
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:508
 msgid "Android / IPv6"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:453
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:510
 msgid "Leigod accelerates IPv4 only. If mobile games bypass acceleration, disable IPv6 RA / DHCPv6 on the LAN interface and reconnect Wi-Fi."
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:456
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:513
 msgid "iOS devices"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:458
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:515
 msgid "forget and reconnect Wi-Fi once after enabling the plugin so Leigod can classify the device accurately."
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:461
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:527
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:518
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:584
 msgid "Scheduled pause"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:463
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:520
 msgid "Leigod bills by the minute and can be paused anytime. Configure daily auto-pause under the Scheduled pause tab."
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:466
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:523
 msgid "Diagnostics"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:468
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:525
 msgid "run over SSH to snapshot nftables tproxy_table, policy routes, ipsets and coexistence counters:"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:498
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:555
 msgid "Collecting data..."
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:506
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:563
 msgid "Leigod Game Accelerator"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:507
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:564
 msgid "Runs Leigod's official router accelerator (acc-gw) on OpenWrt with native nftables TProxy, multi-proxy coexistence and scheduled pause. See the How to use tab to bind your router."
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:516
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:573
 msgid "Status"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:526
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:583
 msgid "General"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:530
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:587
 msgid "How to use"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:533
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:590
 msgid "Enable"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:537
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:594
 msgid "Acceleration mode"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:538
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:595
 msgid "TProxy mode uses native nftables on OpenWrt 22.03+/25.12 with lower overhead and Linux 6.x reverse-path route protection. Switch to TUN mode only if your kernel lacks nft_tproxy / xt_TPROXY."
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:539
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:596
 msgid "TProxy mode (recommended, native nftables)"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:540
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:597
 msgid "TUN mode (tunnel fallback)"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:543
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:600
 msgid "Firewall backend"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:544
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:601
 msgid "Automatic selects nftables when kmod-nft-tproxy is available, falling back to iptables on older releases."
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:545
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:602
 msgid "Automatic (prefer nftables)"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:546
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:603
 msgid "nftables (fw4 native)"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:547
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:604
 msgid "iptables (legacy)"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:550
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:607
 msgid "Monitored LAN interface"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:551
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:608
 msgid "Interface scanned for LAN devices. Keep br-lan on a main router, or pick the active interface on a bypass / single-arm router."
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:558
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:615
 msgid "Open the firewall for Leigod tunnels"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:559
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:616
 msgid "Adds a firewall zone for Leigod's TUN interfaces (tun_+) and allows LAN forwarding into it. Required in TUN mode on OpenWrt 22.03 and newer."
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:564
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:621
 msgid "Enable runtime watchdog"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:565
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:622
 msgid "Maintains RFC1918 throw routes in TProxy policy tables on Linux 6.x (preventing fib_validate_source packet drops) and auto-cleans stale ipset rules after TUN stop."
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:568
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:625
 msgid "Proxies on the Coexistence tab"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:569
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:626
 msgid "Only those installed on this router"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:570
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:627
 msgid "Every supported proxy"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:574
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:631
 msgid "Verify bundle SHA256 on download"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:575
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:632
 msgid "Checks downloaded acc-bundle tarballs against custom sha256_<arch> digests in UCI when configured."
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:578
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:635
 msgid "CPU architecture"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:579
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:636
 msgid "Only needed if automatic detection fails."
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:580
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:637
 msgid "Detect automatically"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:589
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:646
 msgid "Enable scheduled pause"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:590
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:647
 msgid "Automatically pauses your Leigod account billing time every day at the selected hour via cron. Credentials are read from UCI at runtime and never exposed on the cron command line."
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:594
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:651
 msgid "Daily pause time"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:602
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:659
 msgid "Phone number"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:603
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:660
 msgid "Leigod account phone number (mainland China +86)."
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:606
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:663
 msgid "Account password"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:610
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:667
 msgid "Pause billing now"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:611
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:668
 msgid "Test your saved credentials immediately by sending a pause request to Leigod."
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:612
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:669
 msgid "Pause now"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:621
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:678
 msgid "No response from leigod-pause."
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:635
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:692
 msgid "How coexistence works"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:641
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:698
 msgid "Hooks openclash, openclash_mangle and openclash_dns_redirect inside inet fw4. Use Redir-Host mode (or exclude consoles from Fake-IP) so Leigod sees real game server IPs."
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:642
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:699
 msgid "Hooks dstnat and mangle_prerouting_lan inside inet nikki. Use redir-host DNS mode: fake-ip breaks game acceleration."
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:643
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:700
 msgid "Only sing-box TUN mode with auto-redirect (table inet sing-box) is handled. For fw4 redirect/TPROXY modes, exclude the device in HomeProxy Access Control."
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:644
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:701
 msgid "Hooks inet ss_spec and ip ss_spec_mangle with a renewing lease guard so SSR+ table snapshots cannot resurrect stale exemptions."
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:645
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:702
 msgid "Hooks inet UA3F PREROUTING for TCP only, since UA3F does not touch UDP."
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:656
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:713
 msgid "Split the traffic (recommended)"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:666
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:723
 msgid "Installed proxies"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:669
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:726
 msgid "No supported transparent proxies detected on this router."
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:675
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:732
 msgid "OpenClash: move boosted devices off its bypass list"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:676
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:733
 msgid "A device listed in OpenClash's lan_ac_black_ips skips the proxy entirely before split rules run. Turn this on to temporarily remove boosted devices from that list and restore them when stopped."
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:685
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:742
 msgid "Re-check interval"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:686
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:743
 msgid "Seconds between polls of Leigod's active nftables sets, ipsets, fwmarks and tunnels."
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:699
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:756
 msgid "LAN Device Classification"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:700
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:757
 msgid "Leigod accelerates devices by category (Console, PC, Phone, VR). Devices discovered on the monitored LAN interface appear below; set a device to None to exclude it from acceleration."
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:706
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:763
 msgid "PC / Handheld"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:708
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:765
 msgid "VR Headsets"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:709
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:766
 msgid "Unclassified"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:710
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:767
 msgid "Excluded (None)"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:737
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:794
 msgid "None (Do not accelerate)"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:749
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:806
 msgid "Unknown"
 msgstr ""
 
-#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:757
+#: luci-app-leigod-acc/htdocs/luci-static/resources/view/leigod/main.js:814
 msgid "No active devices in this category."
 msgstr ""
 

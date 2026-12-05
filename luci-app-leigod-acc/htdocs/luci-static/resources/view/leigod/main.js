@@ -129,6 +129,32 @@ function formatRateKb(kb) {
 	return kb + ' KB/s (' + mbps + ' Mbps)';
 }
 
+function formatRateBps(bps) {
+	if (bps == null || bps < 0) return null;
+	if (bps === 0) return '0 B/s';
+	var mbps = Math.round((bps * 8) / 1048576 * 10) / 10;
+	if (bps >= 1048576) {
+		var mbs = (bps / 1048576).toFixed(1).replace(/\.0$/, '');
+		return mbs + ' MB/s (' + mbps + ' Mbps)';
+	}
+	if (bps >= 1024) {
+		var kbs = (bps / 1024).toFixed(1).replace(/\.0$/, '');
+		return kbs + ' KB/s' + (mbps > 0 ? ' (' + mbps + ' Mbps)' : '');
+	}
+	return bps + ' B/s';
+}
+
+function formatBytes(bytes) {
+	if (bytes == null || bytes < 0) return '0 B';
+	if (bytes >= 1073741824)
+		return (bytes / 1073741824).toFixed(2).replace(/\.00$/, '') + ' GB';
+	if (bytes >= 1048576)
+		return (bytes / 1048576).toFixed(1).replace(/\.0$/, '') + ' MB';
+	if (bytes >= 1024)
+		return (bytes / 1024).toFixed(1).replace(/\.0$/, '') + ' KB';
+	return bytes + ' B';
+}
+
 function makeLine(nodes) {
 	return E('div', { 'class': 'lg-line' }, nodes);
 }
@@ -144,19 +170,25 @@ function renderStatus(container, d) {
 	var svcNodes;
 	if (d.phase === 'ready') {
 		svcNodes = makeLine([
-			E('span', { 'class': 'lg-dot ok' }),
-			E('span', { 'class': 't-ok' }, _('Ready'))
+			E('span', { 'class': 'lg-inline' }, [
+				E('span', { 'class': 'lg-dot ok' }),
+				E('span', { 'class': 't-ok' }, _('Ready'))
+			])
 		]);
 	} else if (d.phase === 'starting') {
 		svcNodes = makeLine([
-			E('span', { 'class': 'lg-dot warn' }),
-			E('span', { 'class': 't-warn' }, _('Starting') + '\u2026'),
+			E('span', { 'class': 'lg-inline' }, [
+				E('span', { 'class': 'lg-dot warn' }),
+				E('span', { 'class': 't-warn' }, _('Starting') + '\u2026')
+			]),
 			E('span', { 'class': 'lg-muted' }, '\u2013 ' + _('waiting for control port 5588'))
 		]);
 	} else {
 		svcNodes = makeLine([
-			E('span', { 'class': 'lg-dot bad' }),
-			E('span', { 'class': 't-bad' }, _('Not running'))
+			E('span', { 'class': 'lg-inline' }, [
+				E('span', { 'class': 'lg-dot bad' }),
+				E('span', { 'class': 't-bad' }, _('Not running'))
+			])
 		]);
 	}
 	rows.push([ _('Service'), svcNodes ]);
@@ -292,6 +324,31 @@ function renderStatus(container, d) {
 			rows.push([ _('Active nodes'), nodeLines ]);
 		if (limitLines.length)
 			rows.push([ _('Rate limit'), limitLines ]);
+	}
+
+	// Proxy route speed
+	if (d.route_traffic) {
+		var rt = d.route_traffic;
+		var tip = (rt.rx_bytes >= 0 && rt.tx_bytes >= 0)
+			? _('Session traffic') + ': \u2193 ' + formatBytes(rt.rx_bytes) + ' / \u2191 ' + formatBytes(rt.tx_bytes)
+			: null;
+		if (rt.rx_bps >= 0 && rt.tx_bps >= 0) {
+			rows.push([ _('Proxy speed'), makeLine([
+				E('span', { 'title': tip }, [
+					E('span', { 'class': 'lg-muted' }, _('Down') + ' '),
+					E('span', { 'class': 'lg-mono' }, formatRateBps(rt.rx_bps))
+				]),
+				E('span', { 'class': 'lg-muted' }, '\u00b7'),
+				E('span', { 'title': tip }, [
+					E('span', { 'class': 'lg-muted' }, _('Up') + ' '),
+					E('span', { 'class': 'lg-mono' }, formatRateBps(rt.tx_bps))
+				])
+			]) ]);
+		} else {
+			rows.push([ _('Proxy speed'), makeLine([
+				E('span', { 'class': 'lg-muted', 'title': tip }, _('Measuring') + '\u2026')
+			]) ]);
+		}
 	}
 
 	// Proxy coexistence chips

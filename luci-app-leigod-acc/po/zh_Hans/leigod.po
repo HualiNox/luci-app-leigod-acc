@@ -448,3 +448,12 @@ msgstr "上行"
 
 msgid "loss"
 msgstr "丢包"
+
+msgid "Measuring"
+msgstr "计算中"
+
+msgid "Proxy speed"
+msgstr "代理网速"
+
+msgid "Session traffic"
+msgstr "本次加速流量"
