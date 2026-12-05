@@ -1,17 +1,21 @@
 #!/bin/sh
-# leigod-watchdog - guard against stale target_*/direct_* ipsets in TUN mode.
+# leigod-watchdog - runtime guard for Leigod Accelerator.
 #
-# Upstream acc-gw in TUN mode can fail to clean up target_PC / target_Phone /
-# target_Game / target_Other when a session is stopped from the mobile app
-# ("destroy_common_acc_rules: unknow acc mode:1"). Left behind, mangle/GAMEACC
-# keeps marking outbound packets for that device and routing them into a
-# linkdown tun_* interface, breaking IPv4 connectivity until flushed.
-#
-# Safe trigger: only flushes when BOTH conditions hold across two consecutive
-# checks:
-#   1. No active acceleration session in /tmp/acc/acc_core_conf.json (and no
-#      accelerator.<Cat>.state == 1);
-#   2. No active acc-gw "-r acc" worker and no UP tun_* interface.
+# 1. TProxy route guard (nftables table 100 / iptables table 99):
+#    Ensures RFC1918/link-local `throw` routes remain present whenever acc-gw
+#    installs `local default dev lo`, preventing Linux fib_validate_source()
+#    from dropping TProxy packets as martian sources (-EINVAL).
+# 2. TUN ipset guard:
+#    Upstream acc-gw in TUN mode can fail to clean up target_PC / target_Phone /
+#    target_Game / target_Other when a session is stopped from the mobile app
+#    ("destroy_common_acc_rules: unknow acc mode:1"). Left behind, mangle/GAMEACC
+#    keeps marking outbound packets for that device and routing them into a
+#    linkdown tun_* interface, breaking IPv4 connectivity until flushed.
+#    Safe trigger: only flushes when BOTH conditions hold across two consecutive
+#    checks:
+#      1. No active acceleration session in /tmp/acc/acc_core_conf.json (and no
+#         accelerator.<Cat>.state == 1);
+#      2. No active acc-gw "-r acc" worker and no UP tun_* interface.
 
 LOG_TAG="leigod-watchdog"
 . /usr/libexec/leigod/leigod-lib.sh
@@ -72,6 +76,8 @@ trap 'exit 0' INT TERM
 
 streak=0
 while :; do
+	ensure_tproxy_throw_routes
+
 	if has_stale_targets && session_is_idle; then
 		streak=$((streak + 1))
 		if [ "$streak" -ge 2 ]; then

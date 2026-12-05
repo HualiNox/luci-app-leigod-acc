@@ -54,12 +54,12 @@ find_tuns() {
 	"$DETECT" 2>/dev/null | sed -n 's/^tun=//p' | tr ' ' '\n' | grep -v '^$'
 }
 
-# Live fwmarks set by Leigod's mangle/GAMEACC chain or policy rules.
+# Live fwmarks set by Leigod (nftables inet tproxy_table 0x99, mangle/GAMEACC, or policy rules).
 leigod_marks() {
 	"$DETECT" 2>/dev/null | sed -n 's/^marks=//p' | tr ' ' '\n' | grep -v '^$'
 }
 
-# Comma-separated nftables set literals for marks (e.g. "0x101, 0x102").
+# Comma-separated nftables set literals for marks (e.g. "0x99, 0x102").
 marks_csv() {
 	printf '%s\n' $1 | awk 'NF { printf "%s%s", (n++ ? ", " : ""), $0 }'
 }
@@ -78,19 +78,34 @@ tuns_csv() {
 	printf '%s' "$names"
 }
 
-# Leigod's direct_* ipsets hold destination CIDRs/IPs excluded from acceleration.
+# Leigod's direct_* sets (nftables inet tproxy_table direct_dst_ips_* and ipset direct_*)
+# hold destination CIDRs/IPs excluded from acceleration.
 # Deduplicated and de-nested so they load cleanly into an nftables interval set.
 direct_prefixes() {
-	command -v ipset >/dev/null 2>&1 || return 0
 	{
-		for s in direct_PC direct_Phone direct_Game direct_Other; do
-			ipset list "$s" 2>/dev/null | awk '
-				/^Members:/ { m = 1; next }
-				m && /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(\/[0-9]+)?$/ {
-					if ($1 ~ /\//) print $1; else print $1 "/32"
+		if command -v nft >/dev/null 2>&1; then
+			nft list table inet tproxy_table 2>/dev/null | awk '
+				/set direct_dst_ips_/ { in_set = 1; next }
+				in_set && /^[[:space:]]*\}/ { in_set = 0; next }
+				in_set {
+					while (match($0, /[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(\/[0-9]+)?/)) {
+						tok = substr($0, RSTART, RLENGTH)
+						if (tok ~ /\//) print tok; else print tok "/32"
+						$0 = substr($0, RSTART + RLENGTH)
+					}
 				}
 			'
-		done
+		fi
+		if command -v ipset >/dev/null 2>&1; then
+			for s in direct_PC direct_Phone direct_Game direct_Other; do
+				ipset list "$s" 2>/dev/null | awk '
+					/^Members:/ { m = 1; next }
+					m && /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(\/[0-9]+)?$/ {
+						if ($1 ~ /\//) print $1; else print $1 "/32"
+					}
+				'
+			done
+		fi
 	} | sort -u | awk -F'[./]' '
 		{ printf "%010.0f %02d %s\n", (($1 * 256 + $2) * 256 + $3) * 256 + $4, $5, $0 }
 	' | sort | awk '
@@ -108,4 +123,24 @@ prefix_batches() {
 		NF { l = l (n ? "," : "") $0
 		     if (++n >= 2000) { print "add element " t " { " l " }"; l = ""; n = 0 } }
 		END { if (n) print "add element " t " { " l " }" }'
+}
+
+# Linux fib_validate_source() validates incoming LAN source IPs using the
+# packet's fwmark (0x99). When TProxy policy table 100/99 only contains
+# `local default dev lo`, reverse-path lookup for a LAN client resolves to
+# RTN_LOCAL on a non-loopback interface -> martian source (-EINVAL) -> kernel
+# drops every TProxy TCP/UDP packet before LOCAL_IN. Adding `throw` routes for
+# private/link-local ranges lets source validation fall through to `main`,
+# while router-local destinations (e.g. LAN DNS :53) still hit priority-0 `local`.
+ensure_tproxy_throw_routes() {
+	local tbl pfx
+	command -v ip >/dev/null 2>&1 || return 0
+	for tbl in 100 99; do
+		ip -4 route show table "$tbl" 2>/dev/null | grep -q '^local default ' || continue
+		ip -4 route show table "$tbl" 2>/dev/null | grep -q '^throw 10\.0\.0\.0/8' && continue
+		for pfx in 0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16; do
+			ip -4 route replace throw "$pfx" table "$tbl" 2>/dev/null || true
+		done
+		log "Installed RFC1918 throw routes in TProxy routing table $tbl."
+	done
 }
