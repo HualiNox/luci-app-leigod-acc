@@ -2,9 +2,12 @@
 # OpenClash backend for leigod-sync. Sourced by the engine, never run.
 #
 # OpenClash hooks LAN traffic inside inet fw4 via chains "openclash" (nat
-# redirect) and "openclash_mangle" (TPROXY). SYNC_DIRECT=1 mirrors Leigod's
-# direct_* exclusion prefixes so even a mangle chain evaluated before GAMEACC
-# splits boosted traffic cleanly.
+# redirect), "openclash_mangle" (TPROXY), and "openclash_dns_redirect" (DNS
+# hijack to :7874). Exempting openclash_dns_redirect prevents OpenClash's
+# dstnat (-100) DNS hijack from overriding Leigod's prerouting (-150) TProxy
+# DNS capture for boosted devices that are not on lan_ac_black_macs.
+# SYNC_DIRECT=1 mirrors Leigod's direct_* exclusion prefixes so even a mangle
+# chain evaluated before GAMEACC splits boosted traffic cleanly.
 
 NAME=openclash
 LABEL="OpenClash"
@@ -16,7 +19,7 @@ sync_table()  { echo fw4; }
 
 sync_chains() {
 	local c
-	for c in openclash_mangle openclash; do
+	for c in openclash_mangle openclash openclash_dns_redirect; do
 		nft list chain inet fw4 "$c" >/dev/null 2>&1 && echo "$c"
 	done
 }
