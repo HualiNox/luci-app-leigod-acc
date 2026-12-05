@@ -668,6 +668,7 @@ return view.extend({
 			_('Test your saved credentials immediately by sending a pause request to Leigod.'));
 		o.inputtitle = _('Pause now');
 		o.inputstyle = 'apply';
+		o.depends('schedule_enabled', '1');
 		o.onclick = L.bind(function(ev) {
 			var btn = ev.currentTarget;
 			btn.disabled = true;
