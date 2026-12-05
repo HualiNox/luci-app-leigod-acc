@@ -17,7 +17,7 @@ LUCI_TITLE:=LuCI support for Leigod Game Accelerator (OpenWrt / fw4 / Proxy Coex
 #   nftables         native Leigod tproxy_table & multi-proxy coexistence engine
 #   miniupnpd        LAN UPnP discovery for the Leigod mobile app
 #   tcpdump-mini     optional packet capture for leigod-route-check diagnostics
-LUCI_DEPENDS:=+libpcap +kmod-nft-tproxy +kmod-tun +ip-full +curl +ca-bundle +jq +nftables +luci-compat +miniupnpd +tcpdump-mini
+LUCI_DEPENDS:=+libpcap +kmod-nft-tproxy +kmod-tun +ip-full +curl +ca-bundle +jq +nftables +miniupnpd +tcpdump-mini
 LUCI_PKGARCH:=all
 
 PKG_NAME:=luci-app-leigod-acc
@@ -29,6 +29,8 @@ define Package/$(PKG_NAME)/postinst
 #!/bin/sh
 chmod +x /etc/init.d/acc 2>/dev/null
 chmod +x /usr/libexec/leigod/* 2>/dev/null
+chmod +x /usr/libexec/rpcd/luci.leigod 2>/dev/null
+/etc/init.d/rpcd reload >/dev/null 2>&1 || true
 exit 0
 endef
 

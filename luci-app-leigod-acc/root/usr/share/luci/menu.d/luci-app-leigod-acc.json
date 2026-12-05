@@ -1,0 +1,14 @@
+{
+	"admin/services/leigod": {
+		"title": "Leigod Accelerator",
+		"order": 99,
+		"action": {
+			"type": "view",
+			"path": "leigod/main"
+		},
+		"depends": {
+			"acl": [ "luci-app-leigod-acc" ],
+			"uci": { "accelerator": true }
+		}
+	}
+}

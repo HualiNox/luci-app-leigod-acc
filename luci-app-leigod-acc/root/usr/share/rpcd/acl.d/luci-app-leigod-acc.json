@@ -1,0 +1,19 @@
+{
+	"luci-app-leigod-acc": {
+		"description": "Grant access to Leigod Game Accelerator LuCI view and RPC helpers",
+		"read": {
+			"ubus": {
+				"luci.leigod": [ "status", "meta" ],
+				"luci": [ "setInitAction" ]
+			},
+			"uci": [ "accelerator" ]
+		},
+		"write": {
+			"ubus": {
+				"luci.leigod": [ "pause" ],
+				"luci": [ "setInitAction" ]
+			},
+			"uci": [ "accelerator" ]
+		}
+	}
+}

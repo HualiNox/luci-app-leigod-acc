@@ -1,0 +1,281 @@
+#!/bin/sh
+# rpcd ubus backend for luci-app-leigod-acc (object: luci.leigod)
+#
+# Provides three methods to the LuCI JS view:
+#   - status : live daemon, category, tunnel, boosted IP & proxy coexistence state
+#   - meta   : LAN interfaces, proxy coexistence backend list, and ARP/DHCP devices
+#   - pause  : invoke /usr/libexec/leigod/leigod-pause immediately
+
+. /usr/share/libubox/jshn.sh
+
+SYNC_DIR="/usr/libexec/leigod/leigod-sync.d"
+
+# Emit backend descriptors ordered as: openclash, nikki, homeproxy, ssrplus, ua3f, then extras.
+list_backends() {
+	local known="openclash nikki homeproxy ssrplus ua3f"
+	local id path label cfg installed
+
+	for id in $known; do
+		path="$SYNC_DIR/${id}.sh"
+		[ -r "$path" ] || continue
+		label=$(sed -n 's/^LABEL="\([^"]*\)"/\1/p; s/^LABEL=\([^"'\''[:space:]].*\)/\1/p' "$path" 2>/dev/null | head -n 1)
+		[ -n "$label" ] || label="$id"
+		cfg=$(sed -n 's/^CONFIG=//p' "$path" 2>/dev/null | head -n 1 | tr -d '"'\''\r')
+		installed=0
+		[ -n "$cfg" ] && [ -f "$cfg" ] && installed=1
+		printf '%s|%s|%s\n' "$id" "$label" "$installed"
+	done
+
+	for path in "$SYNC_DIR"/*.sh; do
+		[ -r "$path" ] || continue
+		id=$(basename "$path" .sh)
+		case " $known " in
+			*" $id "*) continue ;;
+		esac
+		label=$(sed -n 's/^LABEL="\([^"]*\)"/\1/p; s/^LABEL=\([^"'\''[:space:]].*\)/\1/p' "$path" 2>/dev/null | head -n 1)
+		[ -n "$label" ] || label="$id"
+		cfg=$(sed -n 's/^CONFIG=//p' "$path" 2>/dev/null | head -n 1 | tr -d '"'\''\r')
+		installed=0
+		[ -n "$cfg" ] && [ -f "$cfg" ] && installed=1
+		printf '%s|%s|%s\n' "$id" "$label" "$installed"
+	done
+}
+
+count_nonempty_lines() {
+	local path="$1"
+	[ -r "$path" ] || { echo 0; return; }
+	awk 'NF > 0 { n++ } END { print n + 0 }' "$path" 2>/dev/null
+}
+
+handle_status() {
+	local det line key val
+	local ours="" foreign="" mode="" backend="" web_port="0" upnp="0"
+	local cat_phone="0" cat_pc="0" cat_game="0" cat_unknown="0"
+	local tun="" boosted="" marks=""
+	local running=0 phase="stopped" no_bootstart=0 last_pause=""
+	local enabled arch
+	local st_openclash="" st_nikki="" st_homeproxy="" st_ssrplus="" st_ua3f=""
+	local id label installed state p_running p_mode exempted
+
+	det=$(/usr/libexec/leigod/leigod-detect 2>/dev/null)
+	while IFS= read -r line; do
+		[ -n "$line" ] || continue
+		key="${line%%=*}"
+		val="${line#*=}"
+		case "$key" in
+			ours)        ours="$val" ;;
+			foreign)     foreign="$val" ;;
+			mode)        mode="$val" ;;
+			backend)     backend="$val" ;;
+			web_port)    web_port="$val" ;;
+			upnp)        upnp="$val" ;;
+			cat_phone)   cat_phone="$val" ;;
+			cat_pc)      cat_pc="$val" ;;
+			cat_game)    cat_game="$val" ;;
+			cat_unknown) cat_unknown="$val" ;;
+			tun)         tun="$val" ;;
+			boosted)     boosted="$val" ;;
+			marks)       marks="$val" ;;
+			openclash)   st_openclash="$val" ;;
+			nikki)       st_nikki="$val" ;;
+			homeproxy)   st_homeproxy="$val" ;;
+			ssrplus)     st_ssrplus="$val" ;;
+			ua3f)        st_ua3f="$val" ;;
+		esac
+	done <<EOF
+$det
+EOF
+
+	case "$ours" in
+		''|*[!0-9]*) running=0 ;;
+		*) running=1 ;;
+	esac
+
+	if [ "$running" = "0" ]; then
+		phase="stopped"
+	elif [ "$web_port" != "1" ]; then
+		phase="starting"
+	else
+		phase="ready"
+	fi
+
+	arch=$(uname -m 2>/dev/null)
+	enabled=$(uci -q get accelerator.base.enabled || echo "0")
+	if [ "$enabled" = "1" ] && [ ! -e /etc/rc.d/S99acc ]; then
+		no_bootstart=1
+	fi
+
+	if [ -r /var/run/leigod-pause.last ]; then
+		last_pause=$(tr -d '\r\n' < /var/run/leigod-pause.last 2>/dev/null)
+	fi
+
+	json_init
+	json_add_boolean "running" "$running"
+	[ -n "$foreign" ] && json_add_string "foreign" "$foreign"
+	json_add_string "arch" "$arch"
+	[ -n "$mode" ] && json_add_string "mode" "$mode"
+	[ -n "$backend" ] && json_add_string "backend" "$backend"
+	json_add_boolean "web_port" "$([ "$web_port" = "1" ] && echo 1 || echo 0)"
+	json_add_boolean "upnp" "$([ "$upnp" = "1" ] && echo 1 || echo 0)"
+	json_add_string "phase" "$phase"
+
+	json_add_object "categories"
+		json_add_string "phone" "${cat_phone:-0}"
+		json_add_string "pc" "${cat_pc:-0}"
+		json_add_string "game" "${cat_game:-0}"
+		json_add_string "unknown" "${cat_unknown:-0}"
+	json_close_object
+
+	json_add_string "tun" "$tun"
+	[ -n "$boosted" ] && json_add_string "boosted" "$boosted"
+	[ -n "$marks" ] && json_add_string "marks" "$marks"
+	json_add_boolean "no_bootstart" "$no_bootstart"
+	[ -n "$last_pause" ] && json_add_string "last_pause" "$last_pause"
+
+	json_add_array "sync"
+	while IFS='|' read -r id label installed; do
+		[ -n "$id" ] || continue
+		[ "$installed" = "1" ] || continue
+		case "$id" in
+			openclash) state="$st_openclash" ;;
+			nikki)     state="$st_nikki" ;;
+			homeproxy) state="$st_homeproxy" ;;
+			ssrplus)   state="$st_ssrplus" ;;
+			ua3f)      state="$st_ua3f" ;;
+			*)         state="" ;;
+		esac
+		p_running=0
+		[ -n "$state" ] && [ "$state" != "0" ] && p_running=1
+		p_mode=$(uci -q get "accelerator.base.${id}_mode" || echo "cooperative")
+		exempted=$(count_nonempty_lines "/var/run/leigod-${id}.state")
+
+		json_add_object ""
+			json_add_string "id" "$id"
+			json_add_string "label" "$label"
+			json_add_boolean "running" "$p_running"
+			json_add_string "mode" "$p_mode"
+			json_add_int "exempted" "$exempted"
+			if [ "$id" = "homeproxy" ] && [ "$p_running" = "1" ] && [ "$state" != "tun" ]; then
+				json_add_string "note" "tun-only"
+			fi
+		json_close_object
+	done <<EOF
+$(list_backends)
+EOF
+	json_close_array
+
+	json_dump
+	json_cleanup
+}
+
+handle_meta() {
+	local monitor_if leases_file ifc id label installed
+	local dev_key dev_mac dev_ip dev_name dev_label
+
+	monitor_if=$(uci -q get accelerator.base.neigh || echo "br-lan")
+	[ -n "$monitor_if" ] || monitor_if="br-lan"
+
+	leases_file="/tmp/dhcp.leases"
+	[ -r "$leases_file" ] || leases_file="/dev/null"
+
+	json_init
+
+	json_add_array "interfaces"
+		json_add_string "" "br-lan"
+		for ifc in $(ls -1 /sys/class/net 2>/dev/null | sort); do
+			case "$ifc" in
+				""|lo|br-lan|tun_*) continue ;;
+			esac
+			json_add_string "" "$ifc"
+		done
+	json_close_array
+
+	json_add_array "backends"
+	while IFS='|' read -r id label installed; do
+		[ -n "$id" ] || continue
+		json_add_object ""
+			json_add_string "id" "$id"
+			json_add_string "label" "$label"
+			json_add_boolean "installed" "$installed"
+		json_close_object
+	done <<EOF
+$(list_backends)
+EOF
+	json_close_array
+
+	json_add_array "devices"
+	if [ -r /proc/net/arp ]; then
+		while IFS='|' read -r dev_key dev_mac dev_ip dev_name dev_label; do
+			[ -n "$dev_key" ] || continue
+			json_add_object ""
+				json_add_string "key" "$dev_key"
+				json_add_string "mac" "$dev_mac"
+				json_add_string "ip" "$dev_ip"
+				json_add_string "name" "$dev_name"
+				json_add_string "label" "$dev_label"
+			json_close_object
+		done <<EOF
+$(awk -v mon="$monitor_if" '
+	FNR == NR {
+		if (NF >= 4) {
+			k = tolower($2)
+			gsub(/:/, "", k)
+			if ($4 != "*" && $4 != "") name[k] = $4
+		}
+		next
+	}
+	FNR == 1 { next }
+	$6 == mon && $3 == "0x2" && $4 != "00:00:00:00:00:00" {
+		mac = tolower($4)
+		k = mac
+		gsub(/:/, "", k)
+		if (seen[k]++) next
+		hn = (k in name) ? name[k] : ""
+		gsub(/\|/, "", hn)
+		lbl = (hn != "") ? (hn " (" $1 ")") : (toupper(mac) " (" $1 ")")
+		printf "%s|%s|%s|%s|%s\n", k, mac, $1, hn, lbl
+	}
+' "$leases_file" /proc/net/arp 2>/dev/null | sort -t '|' -k5,5)
+EOF
+	fi
+	json_close_array
+
+	json_dump
+	json_cleanup
+}
+
+handle_pause() {
+	local out ok=0
+	out=$(/usr/libexec/leigod/leigod-pause 2>&1)
+	out=$(printf '%s' "$out" | sed -e 's/[[:space:]]*$//')
+	case "$out" in
+		*"Pause succeeded"*|*"Pause returned"*) ok=1 ;;
+	esac
+
+	json_init
+	json_add_boolean "ok" "$ok"
+	json_add_string "message" "$out"
+	json_dump
+	json_cleanup
+}
+
+case "$1" in
+	list)
+		json_init
+		json_add_object "status"
+		json_close_object
+		json_add_object "meta"
+		json_close_object
+		json_add_object "pause"
+		json_close_object
+		json_dump
+		json_cleanup
+		;;
+	call)
+		case "$2" in
+			status) handle_status ;;
+			meta)   handle_meta ;;
+			pause)  handle_pause ;;
+		esac
+		;;
+esac

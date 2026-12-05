@@ -45,15 +45,17 @@ uci -q get accelerator.base.pause_time >/dev/null || uci set accelerator.base.pa
 
 uci commit accelerator
 
-uci -q batch <<-EOF >/dev/null
-	delete ucitrack.@accelerator[-1]
-	add ucitrack accelerator
-	set ucitrack.@accelerator[-1].init=acc
-	commit ucitrack
-EOF
+# Remove legacy Lua CBI files when upgrading from older versions
+rm -rf /usr/lib/lua/luci/controller/leigod.lua \
+       /usr/lib/lua/luci/model/cbi/leigod.lua \
+       /usr/lib/lua/luci/view/leigod \
+       /www/leigodapp.png \
+       /www/leigodbind.png 2>/dev/null || true
 
 chmod +x /etc/init.d/acc 2>/dev/null || true
 chmod +x /usr/libexec/leigod/* 2>/dev/null || true
+chmod +x /usr/libexec/rpcd/luci.leigod 2>/dev/null || true
 
-rm -f /tmp/luci-indexcache /tmp/luci-modulecache/* 2>/dev/null || true
+rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache/* 2>/dev/null || true
+/etc/init.d/rpcd reload >/dev/null 2>&1 || true
 exit 0
