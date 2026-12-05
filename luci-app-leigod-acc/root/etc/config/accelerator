@@ -1,34 +1,22 @@
 config system 'base'
-	option url 'https://opapi.nn.com/speed/router/plug/check'
-	option heart 'https://opapi.nn.com/speed/router/heartbeat'
-	option base_url 'https://opapi.nn.com/speed'
+	option url 'https://opapi.xxghh.biz/speed/router/plug/check'
+	option heart 'https://opapi.xxghh.biz/speed/router/heartbeat'
+	option base_url 'https://opapi.xxghh.biz/speed'
 	option enabled '0'
-	# 1 = TUN mode (--mode tun, recommended for OpenWrt 22.03+ & proxy coexistence)
-	# 0 = TProxy mode (default in upstream acc-gw)
-	option tun '1'
-	# LAN interface to monitor for devices (br-lan, or a non-bridge iface on bypass routers)
+	option tun '0'
+	option backend 'auto'
 	option neigh 'br-lan'
-	# Open the firewall for Leigod TUN interfaces (tun_+)
 	option addfw '1'
-	# Auto-clean stale target_*/direct_* ipset entries if TUN acceleration stops uncleanly
 	option watchdog '1'
-	# Verify SHA256 against known official releases when downloading acc-gw
-	option verify_hash '1'
-	# Empty means detect automatically: amd64 | arm64 | arm | mipsle
-	option arch_force ''
-	# auto = show installed proxies only; all = show every supported proxy
+	option verify_hash '0'
 	option coex_tabs 'auto'
-	# off | cooperative | bypass
-	# One option per descriptor in /usr/libexec/leigod/leigod-sync.d/
 	option openclash_mode 'cooperative'
 	option nikki_mode 'cooperative'
 	option homeproxy_mode 'cooperative'
 	option ssrplus_mode 'cooperative'
 	option ua3f_mode 'cooperative'
 	option oc_manage_lan_ac '0'
-	# Shared poll interval (seconds) for coexistence daemons
 	option sync_interval '5'
-	# Scheduled automatic pause (calls Leigod Web API via cron)
 	option schedule_enabled '0'
 	option pause_time '01:00'
 	option username ''

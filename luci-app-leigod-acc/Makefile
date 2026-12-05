@@ -8,20 +8,16 @@ LUCI_TITLE:=LuCI support for Leigod Game Accelerator (OpenWrt / fw4 / Proxy Coex
 # tools/mkipk.py parses LUCI_DEPENDS, PKG_VERSION and PKG_RELEASE from this
 # file so the SDK build and the standalone .ipk build can never drift apart.
 #
-#   libpcap              used by acc-gw for LAN device discovery
-#   iptables             resolves to iptables-nft on OpenWrt 22.03+ (fw4)
-#   iptables-mod-tproxy  required for TProxy acceleration mode
-#   kmod-ipt-tproxy      kernel TProxy support
-#   kmod-ipt-nat         NAT rules
-#   kmod-ipt-ipset/ipset target_* and direct_* device/route sets used by acc-gw
-#   kmod-tun             required for TUN acceleration mode (--mode tun)
-#   ip-full              provides full iproute2 including "ip tuntap" and "ip rule"
-#   curl / ca-bundle     binary download & Leigod scheduled-pause Web API
-#   jq                   acc_core_conf.json repair, watchdog & scheduled pause
-#   nftables             proxy coexistence engine (OpenClash/Nikki/HomeProxy/SSR+/UA3F)
-#   miniupnpd            LAN UPnP discovery required by the Leigod mobile app
-#   tcpdump-mini         optional packet capture for leigod-route-check diagnostics
-LUCI_DEPENDS:=+libpcap +iptables +kmod-ipt-nat +iptables-mod-tproxy +kmod-ipt-tproxy +kmod-ipt-ipset +ipset +kmod-tun +ip-full +curl +ca-bundle +jq +nftables +luci-compat +miniupnpd +tcpdump-mini
+#   libpcap          used by acc-gw.router for LAN device discovery
+#   kmod-nft-tproxy  native nftables TProxy support on OpenWrt 22.03+/25.12 (fw4)
+#   kmod-tun         TUN acceleration mode fallback (-m tun)
+#   ip-full          full iproute2 including "ip tuntap" and "ip rule"
+#   curl / ca-bundle bundle download & Leigod scheduled-pause Web API
+#   jq               acc_core_conf.json repair, watchdog & scheduled pause
+#   nftables         native Leigod tproxy_table & multi-proxy coexistence engine
+#   miniupnpd        LAN UPnP discovery for the Leigod mobile app
+#   tcpdump-mini     optional packet capture for leigod-route-check diagnostics
+LUCI_DEPENDS:=+libpcap +kmod-nft-tproxy +kmod-tun +ip-full +curl +ca-bundle +jq +nftables +luci-compat +miniupnpd +tcpdump-mini
 LUCI_PKGARCH:=all
 
 PKG_NAME:=luci-app-leigod-acc
