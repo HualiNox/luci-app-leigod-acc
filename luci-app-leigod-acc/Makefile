@@ -21,7 +21,7 @@ LUCI_DEPENDS:=+libpcap +kmod-nft-tproxy +kmod-tun +ip-full +curl +ca-bundle +jq 
 LUCI_PKGARCH:=all
 
 PKG_NAME:=luci-app-leigod-acc
-PKG_VERSION:=2.0
+PKG_VERSION:=2.1
 PKG_RELEASE:=1
 PKG_MAINTAINER:=Leigod Accelerator LuCI integration
 
