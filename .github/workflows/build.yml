@@ -31,16 +31,28 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Syntax check shell scripts
+      - name: Syntax check shell scripts, JSON and LuCI JS views
         run: |
           for f in \
             "${PACKAGE_DIR}/root/etc/init.d/acc" \
             "${PACKAGE_DIR}/root/etc/uci-defaults/45_luci-leigod" \
+            "${PACKAGE_DIR}/root/usr/libexec/rpcd/luci.leigod" \
             "${PACKAGE_DIR}"/root/usr/libexec/leigod/leigod-* \
             "${PACKAGE_DIR}"/root/usr/libexec/leigod/leigod-sync.d/*.sh
           do
             [ -f "$f" ] || continue
             sh -n "$f"
+          done
+          for j in \
+            "${PACKAGE_DIR}"/root/usr/share/luci/menu.d/*.json \
+            "${PACKAGE_DIR}"/root/usr/share/rpcd/acl.d/*.json
+          do
+            [ -f "$j" ] || continue
+            python3 -m json.tool "$j" >/dev/null
+          done
+          for js in "${PACKAGE_DIR}"/htdocs/luci-static/resources/view/leigod/*.js; do
+            [ -f "$js" ] || continue
+            node --check "$js"
           done
 
       - name: Check the translation catalogue
@@ -148,10 +160,16 @@ jobs:
       - name: Verify SDK package contents
         run: |
           cd tmp/${{ matrix.target.sdk_dir }}
-          find . -path '*/luci-app-leigod-acc/usr/lib/lua/luci/i18n/leigod.zh-cn.lmo' -print -quit | grep . \
-            || { echo "catalogue missing from main package"; exit 1; }
-          find . -path '*/luci-app-leigod-acc/usr/libexec/leigod/leigod-sync.d/ssrplus.sh' -print -quit | grep . \
-            || { echo "coexistence backend missing"; exit 1; }
+          for p in \
+            '*/luci-app-leigod-acc/www/luci-static/resources/view/leigod/main.js' \
+            '*/luci-app-leigod-acc/usr/libexec/rpcd/luci.leigod' \
+            '*/luci-app-leigod-acc/usr/share/luci/menu.d/luci-app-leigod-acc.json' \
+            '*/luci-app-leigod-acc/usr/share/rpcd/acl.d/luci-app-leigod-acc.json' \
+            '*/luci-app-leigod-acc/usr/lib/lua/luci/i18n/leigod.zh-cn.lmo' \
+            '*/luci-app-leigod-acc/usr/libexec/leigod/leigod-sync.d/ssrplus.sh'
+          do
+            find . -path "$p" -print -quit | grep . || { echo "missing from package: $p"; exit 1; }
+          done
 
       - name: Collect the package
         run: |
@@ -195,9 +213,9 @@ jobs:
           tag_name: v${{ steps.version.outputs.version }}
           token: ${{ secrets.GITHUB_TOKEN }}
           body: |
-            LuCI app for Leigod Game Accelerator on OpenWrt:
-            - Native x86_64, aarch64, arm and mipsel support (downloads official `acc-gw` binary on first start)
-            - OpenWrt 22.03+ (fw4) firewall zone, TUN mode cache repair & stale ipset watchdog
+            LuCI app for Leigod Game Accelerator on OpenWrt (modern JS + rpcd, no `luci-compat`):
+            - Native x86_64, aarch64, arm and mipsel support (downloads official `acc-gw.router` bundle on first start)
+            - Native nftables TProxy on OpenWrt 22.03+/25.12 (fw4) with Linux 6.x reverse-path throw-route protection, plus TUN fallback
             - Multi-proxy coexistence with OpenClash, Nikki, HomeProxy, SSR+ and UA3F
             - Fixed daily scheduled pause via Leigod Web API
             - English & Simplified Chinese UI

@@ -33,21 +33,17 @@ for po in "$SRC"/po/*/leigod.po; do
 done
 
 say "staging files"
-mkdir -p "$TMP/stage" "$TMP/stage/tmp"
+mkdir -p "$TMP/stage" "$TMP/stage/tmp" "$TMP/stage/www" "$TMP/stage/usr/lib/lua/luci/i18n"
 cp -a "$SRC/root/." "$TMP/stage/"
+if [ -d "$SRC/htdocs" ]; then
+	cp -a "$SRC/htdocs/." "$TMP/stage/www/"
+fi
 # Keep the default UCI config aside so an existing router config is never overwritten,
 # while fresh installations still receive the default /etc/config/accelerator.
 if [ -f "$TMP/stage/etc/config/accelerator" ]; then
 	mv "$TMP/stage/etc/config/accelerator" "$TMP/stage/tmp/leigod-accelerator.default"
 fi
-mkdir -p "$TMP/stage/usr/lib/lua/luci/controller" \
-         "$TMP/stage/usr/lib/lua/luci/model/cbi" \
-         "$TMP/stage/usr/lib/lua/luci/view/leigod" \
-         "$TMP/stage/usr/lib/lua/luci/i18n"
-cp "$SRC/luasrc/controller/leigod.lua"  "$TMP/stage/usr/lib/lua/luci/controller/"
-cp "$SRC/luasrc/model/cbi/leigod.lua"   "$TMP/stage/usr/lib/lua/luci/model/cbi/"
-cp "$SRC"/luasrc/view/leigod/*.htm      "$TMP/stage/usr/lib/lua/luci/view/leigod/"
-cp "$TMP"/*.lmo                         "$TMP/stage/usr/lib/lua/luci/i18n/"
+cp "$TMP"/*.lmo "$TMP/stage/usr/lib/lua/luci/i18n/"
 
 say "normalising line endings"
 python3 - "$TMP/stage" <<'PY'
@@ -73,9 +69,11 @@ say "uploading to $HOST and reloading"
 python3 - "$TMP/stage" <<'PY' | ssh "$HOST" '
 set -e
 mkdir -p /etc/config /etc/init.d /etc/uci-defaults \
-         /usr/lib/lua/luci/controller /usr/lib/lua/luci/model/cbi \
-         /usr/lib/lua/luci/view/leigod /usr/lib/lua/luci/i18n \
-         /usr/libexec/leigod/leigod-sync.d /www
+         /usr/share/luci/menu.d /usr/share/rpcd/acl.d \
+         /usr/libexec/rpcd /usr/libexec/leigod/leigod-sync.d \
+         /usr/lib/lua/luci/i18n \
+         /www/luci-static/resources/view/leigod \
+         /www/luci-static/resources/leigod
 tar -xzf - -C /
 if [ ! -f /etc/config/accelerator ] && [ -f /tmp/leigod-accelerator.default ]; then
 	mv /tmp/leigod-accelerator.default /etc/config/accelerator
@@ -83,6 +81,7 @@ else
 	rm -f /tmp/leigod-accelerator.default
 fi
 chmod 755 /etc/init.d/acc /etc/uci-defaults/45_luci-leigod \
+          /usr/libexec/rpcd/luci.leigod \
           /usr/libexec/leigod/leigod-detect \
           /usr/libexec/leigod/leigod-sync \
           /usr/libexec/leigod/leigod-watchdog \
@@ -91,7 +90,8 @@ chmod 755 /etc/init.d/acc /etc/uci-defaults/45_luci-leigod \
 chmod 644 /usr/libexec/leigod/leigod-lib.sh \
           /usr/libexec/leigod/leigod-sync.d/*.sh 2>/dev/null || true
 [ -f /etc/uci-defaults/45_luci-leigod ] && ( . /etc/uci-defaults/45_luci-leigod ) && rm -f /etc/uci-defaults/45_luci-leigod
-rm -f /tmp/luci-indexcache /tmp/luci-modulecache/* 2>/dev/null || true
+rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache/* 2>/dev/null || true
+/etc/init.d/rpcd reload >/dev/null 2>&1 || true
 /etc/init.d/acc reload >/dev/null 2>&1 || true
 '
 import os, sys, tarfile

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Build a standalone luci-app-leigod-acc .ipk without the OpenWrt SDK.
 
-Everything in this package is architecture-neutral (Lua, shell scripts,
-translations and QR images); the official acc-gw core binary is downloaded and
-verified on first start. Hence a single _all.ipk covers every supported router
-architecture (x86_64, aarch64, arm, mipsel).
+Everything in this package is architecture-neutral (LuCI JS view, rpcd/shell
+scripts, translations and QR images); the official acc-gw.router bundle is
+downloaded on first start. Hence a single _all.ipk covers every supported
+router architecture (x86_64, aarch64, arm, mipsel).
 
 Usage: tools/mkipk.py [output.ipk]
 """
@@ -63,6 +63,18 @@ FILES = {
         "root/etc/uci-defaults/45_luci-leigod",
         0o755,
     ),
+    "./usr/share/luci/menu.d/luci-app-leigod-acc.json": (
+        "root/usr/share/luci/menu.d/luci-app-leigod-acc.json",
+        0o644,
+    ),
+    "./usr/share/rpcd/acl.d/luci-app-leigod-acc.json": (
+        "root/usr/share/rpcd/acl.d/luci-app-leigod-acc.json",
+        0o644,
+    ),
+    "./usr/libexec/rpcd/luci.leigod": (
+        "root/usr/libexec/rpcd/luci.leigod",
+        0o755,
+    ),
     "./usr/libexec/leigod/leigod-lib.sh": (
         "root/usr/libexec/leigod/leigod-lib.sh",
         0o644,
@@ -104,26 +116,32 @@ FILES = {
         "root/usr/libexec/leigod/leigod-route-check",
         0o755,
     ),
-    "./usr/lib/lua/luci/controller/leigod.lua": ("luasrc/controller/leigod.lua", 0o644),
-    "./usr/lib/lua/luci/model/cbi/leigod.lua": ("luasrc/model/cbi/leigod.lua", 0o644),
-    "./usr/lib/lua/luci/view/leigod/leigod_status.htm": (
-        "luasrc/view/leigod/leigod_status.htm",
+    "./www/luci-static/resources/view/leigod/main.js": (
+        "htdocs/luci-static/resources/view/leigod/main.js",
         0o644,
     ),
-    "./usr/lib/lua/luci/view/leigod/leigod_howto.htm": (
-        "luasrc/view/leigod/leigod_howto.htm",
+    "./www/luci-static/resources/leigod/leigod.css": (
+        "htdocs/luci-static/resources/leigod/leigod.css",
         0o644,
     ),
-    "./www/leigodapp.png": ("root/www/leigodapp.png", 0o644),
-    "./www/leigodbind.png": ("root/www/leigodbind.png", 0o644),
+    "./www/luci-static/resources/leigod/leigodapp.png": (
+        "htdocs/luci-static/resources/leigod/leigodapp.png",
+        0o644,
+    ),
+    "./www/luci-static/resources/leigod/leigodbind.png": (
+        "htdocs/luci-static/resources/leigod/leigodbind.png",
+        0o644,
+    ),
 }
 
 POSTINST = """#!/bin/sh
 [ -n "${IPKG_INSTROOT}" ] || {
 \tchmod +x /etc/init.d/acc 2>/dev/null
 \tchmod +x /usr/libexec/leigod/* 2>/dev/null
+\tchmod +x /usr/libexec/rpcd/luci.leigod 2>/dev/null
 \t( . /etc/uci-defaults/45_luci-leigod ) && rm -f /etc/uci-defaults/45_luci-leigod
-\trm -f /tmp/luci-indexcache /tmp/luci-modulecache/* 2>/dev/null
+\trm -rf /tmp/luci-indexcache* /tmp/luci-modulecache/* 2>/dev/null
+\t/etc/init.d/rpcd reload >/dev/null 2>&1
 \tif [ "$(uci -q get accelerator.base.enabled)" = "1" ]; then
 \t\t/etc/init.d/acc enable >/dev/null 2>&1
 \t\t/etc/init.d/acc start >/dev/null 2>&1
@@ -224,8 +242,9 @@ control = (
     "Installed-Size: %d\n"
     "Maintainer: Leigod Accelerator LuCI integration\n"
     "Description: LuCI support for Leigod Game Accelerator on OpenWrt.\n"
-    " Supports TUN/TProxy modes, OpenWrt 22.03+ fw4, scheduled pause,\n"
-    " and cooperative coexistence with OpenClash, Nikki, HomeProxy, SSR+ and UA3F.\n"
+    " Native nftables TProxy / TUN modes on OpenWrt 22.03+/25.12 (fw4),\n"
+    " scheduled pause, and cooperative coexistence with OpenClash, Nikki,\n"
+    " HomeProxy, SSR+ and UA3F.\n"
 ) % (PKG, VER, ", ".join(read_depends()), ARCH, total)
 
 ctl_entries = {
