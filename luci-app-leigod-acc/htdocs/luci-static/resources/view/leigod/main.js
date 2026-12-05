@@ -52,7 +52,7 @@ function makeRow(label, content, isLast) {
 
 function makeCatChip(label, code) {
 	if (code === '1') {
-		return E('span', { 'class': 'lg-chip' }, [
+		return E('span', { 'class': 'ifacebadge' }, [
 			E('span', { 'class': 'lg-dot ok' }),
 			E('span', { 'class': 't-ok' }, label),
 			' ',
@@ -60,7 +60,7 @@ function makeCatChip(label, code) {
 		]);
 	}
 	if (code === '3') {
-		return E('span', { 'class': 'lg-chip' }, [
+		return E('span', { 'class': 'ifacebadge' }, [
 			E('span', { 'class': 'lg-dot warn' }),
 			E('span', { 'class': 't-warn' }, label),
 			' ',
@@ -68,12 +68,12 @@ function makeCatChip(label, code) {
 		]);
 	}
 	if (code === '2') {
-		return E('span', { 'class': 'lg-chip' }, [
+		return E('span', { 'class': 'ifacebadge' }, [
 			E('span', { 'class': 'lg-dot' }),
 			E('span', { 'class': 'lg-muted' }, label + ' ' + _('Stopped'))
 		]);
 	}
-	return E('span', { 'class': 'lg-chip' }, [
+	return E('span', { 'class': 'ifacebadge' }, [
 		E('span', { 'class': 'lg-dot' }),
 		E('span', { 'class': 'lg-muted' }, label + ' ' + _('Idle'))
 	]);
@@ -81,12 +81,56 @@ function makeCatChip(label, code) {
 
 function makeCodeList(spaceSeparated) {
 	var parts = (spaceSeparated || '').trim().split(/\s+/).filter(Boolean);
-	var nodes = [];
-	parts.forEach(function(item, idx) {
-		if (idx > 0) nodes.push(' ');
-		nodes.push(E('code', {}, item));
+	return parts.map(function(item) {
+		return E('span', { 'class': 'ifacebadge lg-mono' }, item);
 	});
-	return nodes;
+}
+
+function formatCategoryLabel(cat) {
+	switch (cat) {
+		case 'Game':
+		case 'Handheld': return _('Game Consoles');
+		case 'PC':         return _('PC');
+		case 'Phone':      return _('Phones');
+		default:           return _('Other');
+	}
+}
+
+function formatAreaLabel(area) {
+	if (!area) return '';
+	var map = {
+		hk: _('Hong Kong'),
+		jp: _('Japan'),
+		tw: _('Taiwan'),
+		kr: _('Korea'),
+		us: _('United States'),
+		eu: _('Europe'),
+		sea: _('Southeast Asia'),
+		asia: _('Asia'),
+		au: _('Australia'),
+		ru: _('Russia'),
+		de: _('Germany'),
+		global: _('Global'),
+		download: _('Download')
+	};
+	var k = String(area).toLowerCase();
+	if (map[k]) return map[k] + ' (' + area + ')';
+	return String(area).toUpperCase();
+}
+
+function formatRateKb(kb) {
+	if (kb == null || kb < 0) return null;
+	if (kb === 0) return _('Unlimited');
+	var mbps = Math.round((kb * 8) / 1024 * 10) / 10;
+	if (kb >= 1024) {
+		var mbs = (kb % 1024 === 0) ? String(kb / 1024) : (kb / 1024).toFixed(1);
+		return mbs + ' MB/s (' + mbps + ' Mbps)';
+	}
+	return kb + ' KB/s (' + mbps + ' Mbps)';
+}
+
+function makeLine(nodes) {
+	return E('div', { 'class': 'lg-line' }, nodes);
 }
 
 function renderStatus(container, d) {
@@ -99,22 +143,21 @@ function renderStatus(container, d) {
 	// Service phase
 	var svcNodes;
 	if (d.phase === 'ready') {
-		svcNodes = [
+		svcNodes = makeLine([
 			E('span', { 'class': 'lg-dot ok' }),
 			E('span', { 'class': 't-ok' }, _('Ready'))
-		];
+		]);
 	} else if (d.phase === 'starting') {
-		svcNodes = [
+		svcNodes = makeLine([
 			E('span', { 'class': 'lg-dot warn' }),
 			E('span', { 'class': 't-warn' }, _('Starting') + '\u2026'),
-			' ',
 			E('span', { 'class': 'lg-muted' }, '\u2013 ' + _('waiting for control port 5588'))
-		];
+		]);
 	} else {
-		svcNodes = [
+		svcNodes = makeLine([
 			E('span', { 'class': 'lg-dot bad' }),
 			E('span', { 'class': 't-bad' }, _('Not running'))
-		];
+		]);
 	}
 	rows.push([ _('Service'), svcNodes ]);
 
@@ -123,67 +166,147 @@ function renderStatus(container, d) {
 		'tun': _('TUN mode'),
 		'tproxy': _('TProxy mode')
 	};
-	var runNodes = [ E('code', {}, d.arch || '?') ];
-	if (d.mode) {
-		runNodes.push(' ');
-		runNodes.push(E('span', { 'class': 'lg-muted' }, modeMap[d.mode] || d.mode));
-	}
-	if (d.backend) {
-		runNodes.push(' ');
-		runNodes.push(E('code', {}, d.backend));
-	}
-	rows.push([ _('Running'), runNodes ]);
+	var runParts = [ d.arch || '?' ];
+	if (d.mode) runParts.push(modeMap[d.mode] || d.mode);
+	if (d.backend) runParts.push(d.backend);
+	rows.push([ _('Running'), makeLine([ E('span', {}, runParts.join(' \u00b7 ')) ]) ]);
 
 	// Categories
 	if (d.categories) {
-		rows.push([ _('Categories'), [
+		rows.push([ _('Categories'), makeLine([
 			makeCatChip(_('Game Consoles'), d.categories.game),
-			' ',
 			makeCatChip(_('PC'), d.categories.pc),
-			' ',
 			makeCatChip(_('Phones'), d.categories.phone),
-			' ',
 			makeCatChip(_('Other'), d.categories.unknown)
-		]]);
+		]) ]);
 	}
 
 	// Tunnel interfaces (shown when TUN mode is active or tun_* exists)
 	if (d.tun || d.mode === 'tun') {
-		rows.push([ _('Tunnel'), d.tun
+		rows.push([ _('Tunnel'), makeLine(d.tun
 			? makeCodeList(d.tun)
 			: [ E('span', { 'class': 'lg-muted' }, _('none yet')) ]
-		]);
+		) ]);
 	}
 
 	// Boosted devices (+ fwmarks)
-	if (d.boosted) {
-		var boostNodes = [ E('span', { 'class': 'lg-dot ok' }) ].concat(makeCodeList(d.boosted));
-		if (d.marks) {
-			boostNodes.push(' ');
-			boostNodes.push(E('span', { 'class': 'lg-muted' }, _('fwmark') + ': '));
-			boostNodes = boostNodes.concat(makeCodeList(d.marks));
+	if ((Array.isArray(d.boosted_devices) && d.boosted_devices.length) || d.boosted) {
+		var boostNodes = [];
+		if (Array.isArray(d.boosted_devices) && d.boosted_devices.length) {
+			d.boosted_devices.forEach(function(bd) {
+				boostNodes.push(E('span', { 'class': 'ifacebadge' }, [
+					E('span', { 'class': 'lg-dot ok' }),
+					bd.name ? (bd.name + ' (' + bd.ip + ')') : bd.ip
+				]));
+			});
+		} else {
+			(d.boosted || '').trim().split(/\s+/).filter(Boolean).forEach(function(ip) {
+				boostNodes.push(E('span', { 'class': 'ifacebadge' }, [
+					E('span', { 'class': 'lg-dot ok' }),
+					ip
+				]));
+			});
 		}
-		rows.push([ _('Boosted devices'), boostNodes ]);
+		if (d.marks) {
+			boostNodes.push(E('span', { 'class': 'lg-muted' }, _('fwmark') + ': ' + d.marks));
+		}
+		rows.push([ _('Boosted devices'), makeLine(boostNodes) ]);
 	} else {
-		rows.push([ _('Boosted devices'), [
+		rows.push([ _('Boosted devices'), makeLine([
 			E('span', { 'class': 'lg-muted' }, _('none - start acceleration in the Leigod app'))
-		]]);
+		]) ]);
+	}
+
+	// Active nodes & rate limits
+	if (Array.isArray(d.sessions) && d.sessions.length) {
+		var nodeLines = [];
+		var limitLines = [];
+		var multi = d.sessions.length > 1;
+
+		d.sessions.forEach(function(sess) {
+			var catLabel = formatCategoryLabel(sess.category);
+			var isPaused = (sess.state === '3');
+
+			var badgeParts = [
+				E('span', { 'class': 'lg-dot ' + (isPaused ? 'warn' : 'ok') }),
+				E('span', { 'class': isPaused ? 't-warn' : 't-ok' }, catLabel)
+			];
+			if (sess.name)
+				badgeParts.push(' \u00b7 ' + sess.name);
+			if (sess.area)
+				badgeParts.push(' \u00b7 ' + formatAreaLabel(sess.area));
+			else if (!sess.name && sess.game_id)
+				badgeParts.push(' \u00b7 ' + sess.game_id);
+
+			var tipParts = [];
+			if (sess.game_id) tipParts.push(_('Game ID') + ': ' + sess.game_id);
+			if (sess.devices) tipParts.push(_('Devices') + ': ' + sess.devices);
+
+			var lineNodes = [
+				E('span', {
+					'class': 'ifacebadge',
+					'title': tipParts.length ? tipParts.join('\n') : null
+				}, badgeParts)
+			];
+			if (sess.node)
+				lineNodes.push(E('span', { 'class': 'lg-mono' }, sess.node));
+
+			var metrics = [];
+			if (sess.delay_ms != null && sess.delay_ms >= 0)
+				metrics.push(sess.delay_ms + ' ms');
+			if (sess.loss_pct != null && sess.loss_pct >= 0)
+				metrics.push(sess.loss_pct + '% ' + _('loss'));
+			if (metrics.length)
+				lineNodes.push(E('span', { 'class': 'lg-muted' }, metrics.join(' \u00b7 ')));
+
+			nodeLines.push(makeLine(lineNodes));
+
+			var lim = sess.limit;
+			if (lim) {
+				var limItems = [];
+				var addLim = function(lbl, val) {
+					var txt = formatRateKb(val);
+					if (!txt) return;
+					if (limItems.length > 0)
+						limItems.push(E('span', { 'class': 'lg-muted' }, '\u00b7'));
+					limItems.push(E('span', {}, [
+						E('span', { 'class': 'lg-muted' }, lbl + ' '),
+						E('span', { 'class': 'lg-mono' }, txt)
+					]));
+				};
+				if (lim.down_kb >= 0) addLim(_('Down'), lim.down_kb);
+				if (lim.up_kb >= 0) addLim(_('Up'), lim.up_kb);
+				if (lim.play_kb >= 0 && lim.play_kb !== lim.up_kb) addLim(_('Play'), lim.play_kb);
+				if (lim.data_kb >= 0 && lim.data_kb !== lim.down_kb) addLim(_('Data'), lim.data_kb);
+				if (lim.cdn_kb >= 0) addLim(_('CDN'), lim.cdn_kb);
+
+				if (limItems.length) {
+					if (multi)
+						limItems.unshift(E('span', { 'class': 'ifacebadge' }, catLabel));
+					limitLines.push(makeLine(limItems));
+				}
+			}
+		});
+
+		if (nodeLines.length)
+			rows.push([ _('Active nodes'), nodeLines ]);
+		if (limitLines.length)
+			rows.push([ _('Rate limit'), limitLines ]);
 	}
 
 	// Proxy coexistence chips
 	if (Array.isArray(d.sync) && d.sync.length) {
 		var chips = [];
-		d.sync.forEach(function(s, idx) {
-			if (idx > 0) chips.push(' ');
+		d.sync.forEach(function(s) {
 			if (s.mode === 'off') {
-				chips.push(E('span', { 'class': 'lg-chip' }, [
+				chips.push(E('span', { 'class': 'ifacebadge' }, [
 					E('span', { 'class': 'lg-dot' }),
 					E('span', { 'class': 'lg-muted' }, s.label + ' ' + _('left alone'))
 				]));
 				return;
 			}
 			if (!s.running) {
-				chips.push(E('span', { 'class': 'lg-chip' }, [
+				chips.push(E('span', { 'class': 'ifacebadge' }, [
 					E('span', { 'class': 'lg-dot warn' }),
 					E('span', { 'class': 't-warn' }, s.label),
 					' ',
@@ -197,7 +320,7 @@ function renderStatus(container, d) {
 			];
 			if (s.exempted > 0) {
 				parts.push(' ');
-				parts.push(E('span', { 'class': 'lg-num' }, String(s.exempted)));
+				parts.push(E('strong', {}, String(s.exempted)));
 				parts.push(' ');
 				parts.push(E('span', { 'class': 'lg-muted' },
 					s.mode === 'bypass' ? _('devices excluded') : _('devices split')));
@@ -212,20 +335,21 @@ function renderStatus(container, d) {
 					'title': _('Only its TUN mode with auto-redirect is handled.')
 				}, '!'));
 			}
-			chips.push(E('span', { 'class': 'lg-chip' }, parts));
+			chips.push(E('span', { 'class': 'ifacebadge' }, parts));
 		});
-		rows.push([ _('Coexistence'), chips ]);
+		rows.push([ _('Coexistence'), makeLine(chips) ]);
 	}
 
 	// Last scheduled pause
 	if (d.last_pause) {
-		rows.push([ _('Last scheduled pause'), [ E('code', {}, d.last_pause) ] ]);
+		var pauseText = String(d.last_pause).replace(/\|/g, ' \u00b7 ');
+		rows.push([ _('Last scheduled pause'), makeLine([ E('span', { 'class': 'lg-muted' }, pauseText) ]) ]);
 	}
 
 	// Alerts
 	if (d.no_bootstart) {
-		alerts.push(E('div', { 'class': 'lg-alert' }, [
-			E('span', { 'class': 't-bad' }, _('Will not start after a reboot')),
+		alerts.push(E('div', { 'class': 'alert-message error' }, [
+			E('strong', {}, _('Will not start after a reboot')),
 			E('br'),
 			_('Boot start is off although the service is enabled. Save & Apply, or run'),
 			' ',
@@ -236,8 +360,8 @@ function renderStatus(container, d) {
 	}
 
 	if (d.foreign) {
-		alerts.push(E('div', { 'class': 'lg-alert' }, [
-			E('span', { 'class': 't-bad' }, _('Conflicting Leigod installation')),
+		alerts.push(E('div', { 'class': 'alert-message error' }, [
+			E('strong', {}, _('Conflicting Leigod installation')),
 			E('br'),
 			E('code', {}, d.foreign),
 			E('br'),
@@ -250,8 +374,8 @@ function renderStatus(container, d) {
 	}
 
 	if (d.running && !d.upnp) {
-		alerts.push(E('div', { 'class': 'lg-alert lg-alert-warn' }, [
-			E('span', { 'class': 't-warn' }, _('UPnP (miniupnpd) is not running')),
+		alerts.push(E('div', { 'class': 'alert-message warning' }, [
+			E('strong', {}, _('UPnP (miniupnpd) is not running')),
 			E('br'),
 			_('The Leigod mobile app relies on UPnP to discover this router on the LAN. Enable UPnP if the app cannot find your router.')
 		]));

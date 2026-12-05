@@ -2,7 +2,7 @@
 # rpcd ubus backend for luci-app-leigod-acc (object: luci.leigod)
 #
 # Provides three methods to the LuCI JS view:
-#   - status : live daemon, category, tunnel, boosted IP & proxy coexistence state
+#   - status : live daemon, category, tunnel, boosted IP, node/limit & proxy coexistence state
 #   - meta   : LAN interfaces, proxy coexistence backend list, and ARP/DHCP devices
 #   - pause  : invoke /usr/libexec/leigod/leigod-pause immediately
 
@@ -47,6 +47,185 @@ count_nonempty_lines() {
 	awk 'NF > 0 { n++ } END { print n + 0 }' "$path" 2>/dev/null
 }
 
+# Collect active acceleration session info (node, area, name, delay, loss, rate limits)
+# and resolve boosted IPs to DHCP hostnames using OpenWrt's built-in ucode.
+collect_runtime_sessions() {
+	local boosted_ips="$1"
+	local running="$2"
+
+	command -v ucode >/dev/null 2>&1 || return 0
+
+	ucode -e '
+		import { readfile, open, stat } from "fs";
+
+		let boostedRaw = ARGV[0] || "";
+		let isRunning = ARGV[1] == "1";
+
+		function cleanStr(s) {
+			if (s == null) return "";
+			return trim(replace(sprintf("%s", s), /[|\t\r\n]+/g, " "));
+		}
+
+		function stripCreds(uri) {
+			if (!uri) return "";
+			let s = cleanStr(uri);
+			if (s == "direct") return "";
+			s = replace(s, /^[a-zA-Z0-9+.-]+:\/\//, "");
+			s = replace(s, /^[^@]*@/, "");
+			return s;
+		}
+
+		function tailText(path, maxBytes) {
+			let st = stat(path);
+			if (!st || st.size <= 0) return "";
+			let fp = open(path, "r");
+			if (!fp) return "";
+			if (st.size > maxBytes)
+				fp.seek(st.size - maxBytes, 0);
+			let data = fp.read("all") || "";
+			fp.close();
+			return data;
+		}
+
+		let ipNames = {};
+		let macNames = {};
+		let leasesTxt = readfile("/tmp/dhcp.leases") || "";
+		for (let line in split(leasesTxt, "\n")) {
+			let parts = split(trim(line), /\s+/);
+			if (length(parts) >= 4) {
+				let mac = lc(parts[1]);
+				let ip = parts[2];
+				let hn = cleanStr(parts[3]);
+				if (hn != "" && hn != "*") {
+					if (ip != "") ipNames[ip] = hn;
+					if (mac != "") macNames[mac] = hn;
+				}
+			}
+		}
+
+		for (let ip in split(trim(boostedRaw), /\s+/)) {
+			if (ip == "") continue;
+			printf("BOOST|%s|%s\n", ip, ipNames[ip] || "");
+		}
+
+		if (!isRunning)
+			exit(0);
+
+		let confTxt = readfile("/tmp/acc/acc_core_conf.json");
+		if (!confTxt)
+			exit(0);
+
+		let conf;
+		try { conf = json(confTxt); } catch (e) { exit(0); }
+		if (!conf || type(conf.acceleration) != "array")
+			exit(0);
+
+		for (let entry in conf.acceleration) {
+			if (type(entry) != "object") continue;
+			for (let catKey in keys(entry)) {
+				let item = entry[catKey];
+				if (type(item) != "object") continue;
+				let stVal = item.state != null ? sprintf("%s", item.state) : "1";
+				if (stVal != "1" && stVal != "3") continue;
+
+				let accConf = null;
+				if (type(item.acc_conf) == "string" && item.acc_conf != "") {
+					try { accConf = json(item.acc_conf); } catch (e) {}
+				} else if (type(item.acc_conf) == "object") {
+					accConf = item.acc_conf;
+				}
+
+				let name = cleanStr(item.name);
+				if (name == "" && accConf && accConf.game && accConf.game.name)
+					name = cleanStr(accConf.game.name);
+
+				let area = cleanStr(item.game_area);
+				if (area == "" && accConf && accConf.game && accConf.game.area)
+					area = cleanStr(accConf.game.area);
+
+				let gameId = cleanStr(item.server);
+				if (gameId == "" && accConf && accConf.game && accConf.game.id)
+					gameId = cleanStr(accConf.game.id);
+
+				let downKb = -1, upKb = -1, playKb = -1, dataKb = -1, cdnKb = -1;
+				if (accConf && type(accConf.limit) == "object") {
+					let lim = accConf.limit;
+					if (lim.down_kb != null) downKb = int(lim.down_kb);
+					if (lim.up_kb != null) upKb = int(lim.up_kb);
+					if (lim.play_kb != null) playKb = int(lim.play_kb);
+					if (lim.data_kb != null) dataKb = int(lim.data_kb);
+					if (lim.cdn_kb != null) cdnKb = int(lim.cdn_kb);
+				}
+
+				let node = "";
+				let delayMs = -1;
+				let lossPct = -1;
+
+				let logPaths = [ "/tmp/acc/log/acc_" + catKey + ".log" ];
+				if (catKey == "Unknown")
+					push(logPaths, "/tmp/acc/log/acc_Other.log");
+				for (let lp in logPaths) {
+					let txt = tailText(lp, 24576);
+					if (txt == "") continue;
+					let lines = split(txt, "\n");
+					for (let i = length(lines) - 1; i >= 0; i--) {
+						let m = match(lines[i], /server\([^)]*\):([^ \t]+).*?lost_persent:([0-9]+)\s+average_delay:([0-9]+)/);
+						if (m) {
+							node = cleanStr(m[1]);
+							lossPct = int(m[2]);
+							delayMs = int(m[3]);
+							break;
+						}
+					}
+					if (node != "") break;
+				}
+
+				if (node == "" && accConf && type(accConf.server) == "object") {
+					let srvObj = accConf.server;
+					if (type(srvObj.allNode) == "array" && length(srvObj.allNode) > 0) {
+						let best = null;
+						for (let n in srvObj.allNode) {
+							if (type(n) != "object" || !n.node) continue;
+							let p = n.ping != null ? int(n.ping) : 9999;
+							if (!best || p < best.ping)
+								best = { host: stripCreds(n.node), ping: p };
+						}
+						if (best && best.host != "") {
+							node = best.host;
+							if (best.ping < 9999) delayMs = best.ping;
+						}
+					}
+					if (node == "" && area != "" && type(srvObj.geo) == "object" && type(srvObj.geo[area]) == "array" && length(srvObj.geo[area]) > 0) {
+						node = stripCreds(srvObj.geo[area][0]);
+					}
+					if (node == "" && type(srvObj.tcp) == "array" && length(srvObj.tcp) > 0) {
+						node = stripCreds(srvObj.tcp[0]);
+					}
+				}
+
+				let devList = [];
+				if (type(item.all_devices) == "array") {
+					for (let dv in item.all_devices) {
+						if (type(dv) != "object") continue;
+						let dip = cleanStr(dv.device_ip);
+						let dmac = lc(cleanStr(dv.device_mac));
+						let dn = (dip != "" && ipNames[dip]) ? ipNames[dip] : ((dmac != "" && macNames[dmac]) ? macNames[dmac] : "");
+						if (dn != "" && dip != "")
+							push(devList, dn + " (" + dip + ")");
+						else if (dip != "")
+							push(devList, dip);
+					}
+				}
+
+				printf("SESS|%s|%s|%s|%s|%s|%s|%d|%d|%d|%d|%d|%d|%d|%s\n",
+					cleanStr(catKey), stVal, name, area, gameId, node,
+					delayMs, lossPct, downKb, upKb, playKb, dataKb, cdnKb,
+					join(", ", devList));
+			}
+		}
+	' "$boosted_ips" "$running" 2>/dev/null
+}
+
 handle_status() {
 	local det line key val
 	local ours="" foreign="" mode="" backend="" web_port="0" upnp="0"
@@ -56,6 +235,7 @@ handle_status() {
 	local enabled arch
 	local st_openclash="" st_nikki="" st_homeproxy="" st_ssrplus="" st_ua3f=""
 	local id label installed state p_running p_mode exempted
+	local extra rec_type f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14
 
 	det=$(/usr/libexec/leigod/leigod-detect 2>/dev/null)
 	while IFS= read -r line; do
@@ -109,6 +289,8 @@ EOF
 		last_pause=$(tr -d '\r\n' < /var/run/leigod-pause.last 2>/dev/null)
 	fi
 
+	extra=$(collect_runtime_sessions "$boosted" "$running")
+
 	json_init
 	json_add_boolean "running" "$running"
 	[ -n "$foreign" ] && json_add_string "foreign" "$foreign"
@@ -131,6 +313,46 @@ EOF
 	[ -n "$marks" ] && json_add_string "marks" "$marks"
 	json_add_boolean "no_bootstart" "$no_bootstart"
 	[ -n "$last_pause" ] && json_add_string "last_pause" "$last_pause"
+
+	json_add_array "boosted_devices"
+	while IFS='|' read -r rec_type f1 f2; do
+		[ "$rec_type" = "BOOST" ] || continue
+		[ -n "$f1" ] || continue
+		json_add_object ""
+			json_add_string "ip" "$f1"
+			[ -n "$f2" ] && json_add_string "name" "$f2"
+		json_close_object
+	done <<EOF
+$extra
+EOF
+	json_close_array
+
+	json_add_array "sessions"
+	while IFS='|' read -r rec_type f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14; do
+		[ "$rec_type" = "SESS" ] || continue
+		[ -n "$f1" ] || continue
+		json_add_object ""
+			json_add_string "category" "$f1"
+			json_add_string "state" "$f2"
+			[ -n "$f3" ] && json_add_string "name" "$f3"
+			[ -n "$f4" ] && json_add_string "area" "$f4"
+			[ -n "$f5" ] && json_add_string "game_id" "$f5"
+			[ -n "$f6" ] && json_add_string "node" "$f6"
+			json_add_int "delay_ms" "${f7:--1}"
+			json_add_int "loss_pct" "${f8:--1}"
+			json_add_object "limit"
+				json_add_int "down_kb" "${f9:--1}"
+				json_add_int "up_kb" "${f10:--1}"
+				json_add_int "play_kb" "${f11:--1}"
+				json_add_int "data_kb" "${f12:--1}"
+				json_add_int "cdn_kb" "${f13:--1}"
+			json_close_object
+			[ -n "$f14" ] && json_add_string "devices" "$f14"
+		json_close_object
+	done <<EOF
+$extra
+EOF
+	json_close_array
 
 	json_add_array "sync"
 	while IFS='|' read -r id label installed; do

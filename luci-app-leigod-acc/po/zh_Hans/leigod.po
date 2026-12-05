@@ -376,3 +376,75 @@ msgstr "未知设备"
 
 msgid "No active devices in this category."
 msgstr "该分类下暂无活跃设备。"
+
+msgid "Active nodes"
+msgstr "加速节点"
+
+msgid "Asia"
+msgstr "亚洲"
+
+msgid "Australia"
+msgstr "澳洲"
+
+msgid "CDN"
+msgstr "CDN"
+
+msgid "Data"
+msgstr "数据"
+
+msgid "Devices"
+msgstr "设备"
+
+msgid "Down"
+msgstr "下行"
+
+msgid "Download"
+msgstr "下载"
+
+msgid "Europe"
+msgstr "欧洲"
+
+msgid "Game ID"
+msgstr "游戏 ID"
+
+msgid "Germany"
+msgstr "德国"
+
+msgid "Global"
+msgstr "全球"
+
+msgid "Hong Kong"
+msgstr "香港"
+
+msgid "Japan"
+msgstr "日本"
+
+msgid "Korea"
+msgstr "韩国"
+
+msgid "Play"
+msgstr "联机"
+
+msgid "Rate limit"
+msgstr "限速策略"
+
+msgid "Russia"
+msgstr "俄罗斯"
+
+msgid "Southeast Asia"
+msgstr "东南亚"
+
+msgid "Taiwan"
+msgstr "台湾"
+
+msgid "United States"
+msgstr "美国"
+
+msgid "Unlimited"
+msgstr "不限"
+
+msgid "Up"
+msgstr "上行"
+
+msgid "loss"
+msgstr "丢包"
