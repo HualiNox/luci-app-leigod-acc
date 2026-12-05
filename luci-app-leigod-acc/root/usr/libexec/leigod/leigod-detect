@@ -7,22 +7,30 @@
 BIN_DIR="${BIN_DIR:-/usr/sbin/leigod}"
 FALLBACK_BIN_DIR="${FALLBACK_BIN_DIR:-/var/tmp/leigod}"
 CORE_CONF="/tmp/acc/acc_core_conf.json"
+FW_INI="/etc/config/acc_firewall.ini"
 
 ours=""
 foreign=""
 mode=""
+backend=""
 
 for pid in $(ls -1 /proc 2>/dev/null | grep -E '^[0-9]+$'); do
 	[ -r "/proc/$pid/cmdline" ] || continue
 	exe="$(readlink "/proc/$pid/exe" 2>/dev/null)"
 	exe="${exe% (deleted)}"
-	cmd="$(cat "/proc/$pid/cmdline" 2>/dev/null | tr '\0' ' ')"
+	cmd="$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null)"
 	case "$exe" in
-		*/acc-gw.linux.*|*/acc-gw.router.*)
+		*/acc-gw.router.*|*/acc-gw.linux.*)
+			# Skip upgrade monitor symlink/worker
+			case "$cmd" in
+				*"-r upgrade"*) continue ;;
+			esac
 			case "$exe" in
 				"$BIN_DIR/"*|"$FALLBACK_BIN_DIR/"*)
-					# Prefer the primary daemon process over forked -r acc / web children
-					if [ -z "$ours" ] || ! echo "$cmd" | grep -qE ' -r (acc|web)'; then
+					# Prefer primary -r daemon process over -r web / -r acc children
+					if echo "$cmd" | grep -qE -- ' -r daemon'; then
+						ours="$pid"
+					elif [ -z "$ours" ] && ! echo "$cmd" | grep -qE -- ' -r (acc|web)'; then
 						ours="$pid"
 					fi
 					;;
@@ -34,13 +42,20 @@ for pid in $(ls -1 /proc 2>/dev/null | grep -E '^[0-9]+$'); do
 	esac
 done
 
-# Determine active mode from live command line first, then acc_core_conf.json.
+# Determine active firewall backend from acc_firewall.ini
+if [ -r "$FW_INI" ]; then
+	backend="$(sed -n 's/^backend=//p' "$FW_INI" 2>/dev/null | head -n 1 | tr -d '\r')"
+fi
+
+# Determine active mode from live command line first, then acc_firewall.ini / acc_core_conf.json.
 if [ -n "$ours" ] && [ -r "/proc/$ours/cmdline" ]; then
 	cmd="$(tr '\0' ' ' < "/proc/$ours/cmdline" 2>/dev/null)"
 	case "$cmd" in
 		*"--mode tun"*|*"-m tun"*) mode="tun" ;;
 		*) mode="tproxy" ;;
 	esac
+elif [ -r "$FW_INI" ]; then
+	mode="$(sed -n 's/^mode=//p' "$FW_INI" 2>/dev/null | head -n 1 | tr -d '\r')"
 elif [ -s "$CORE_CONF" ] && command -v jq >/dev/null 2>&1; then
 	case "$(jq -r '.acc_mode // empty' "$CORE_CONF" 2>/dev/null)" in
 		1) mode="tun" ;;
@@ -48,7 +63,7 @@ elif [ -s "$CORE_CONF" ] && command -v jq >/dev/null 2>&1; then
 	esac
 fi
 
-# Local control listener (5588) & cloud heartbeat check
+# Local control listener (5588)
 web_port="0"
 if [ -n "$ours" ]; then
 	if netstat -lnt 2>/dev/null | grep -qE '[:.]5588[[:space:]]'; then
@@ -58,13 +73,13 @@ if [ -n "$ours" ]; then
 	fi
 fi
 
-# UPnP daemon check (Leigod mobile app discovers the router via UPnP)
+# UPnP daemon check
 upnp="0"
 if pgrep miniupnpd >/dev/null 2>&1; then
 	upnp="1"
 fi
 
-# Per-category acceleration state written by acc-gw into /etc/config/accelerator
+# Per-category acceleration state (UCI + active nft tproxy_table jump chains)
 cat_phone="$(uci -q get accelerator.Phone.state 2>/dev/null || echo 0)"
 cat_pc="$(uci -q get accelerator.PC.state 2>/dev/null || echo 0)"
 cat_game="$(uci -q get accelerator.Game.state 2>/dev/null || echo 0)"
@@ -79,41 +94,121 @@ tun="$(ip -o link show up 2>/dev/null | awk -F': ' '{print $2}' | cut -d'@' -f1 
 	grep -E '^tun_' | tr '\n' ' ')"
 tun="${tun% }"
 
+# Extract active categories and boosted LAN IPs from nftables (inet tproxy_table).
+# Note: acc-gw populates target_src_ips_<Cat> for all discovered LAN devices, but
+# only jumps to <Cat>_chain from prerouting for categories currently accelerating.
+nft_active_cats=""
+nft_boosted=""
+if [ -n "$ours" ] && command -v nft >/dev/null 2>&1; then
+	nft_dump="$(nft list table inet tproxy_table 2>/dev/null)"
+	if [ -n "$nft_dump" ]; then
+		nft_active_cats="$(printf '%s\n' "$nft_dump" | awk '
+			/chain prerouting \{/ { in_pre = 1; next }
+			in_pre && /^[[:space:]]*\}/ { in_pre = 0; next }
+			in_pre && /jump [A-Za-z0-9]+_chain/ {
+				for (i = 1; i <= NF; i++) {
+					if ($i == "jump" && $(i+1) ~ /_chain$/) {
+						c = $(i+1)
+						sub(/_chain$/, "", c)
+						print c
+					}
+				}
+			}
+		' | sort -u | tr '\n' ' ')"
+		nft_active_cats="${nft_active_cats% }"
+
+		for c in $nft_active_cats; do
+			case "$c" in
+				Phone) cat_phone="1" ;;
+				PC)    cat_pc="1" ;;
+				Game|Handheld) cat_game="1" ;;
+				Unknown|Other) cat_unknown="1" ;;
+			esac
+		done
+
+		if [ -n "$nft_active_cats" ]; then
+			nft_boosted="$(printf '%s\n' "$nft_dump" | awk -v cats=" $nft_active_cats " '
+				/set target_src_ips_/ {
+					for (i = 1; i <= NF; i++) {
+						if ($i ~ /^target_src_ips_/) {
+							c = substr($i, 16)
+							if (index(cats, " " c " ") > 0) in_set = 1
+						}
+					}
+					next
+				}
+				in_set && /^[[:space:]]*\}/ { in_set = 0; next }
+				in_set {
+					while (match($0, /[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/)) {
+						print substr($0, RSTART, RLENGTH)
+						$0 = substr($0, RSTART + RLENGTH)
+					}
+				}
+			' | sort -u | tr '\n' ' ')"
+			nft_boosted="${nft_boosted% }"
+		fi
+	fi
+fi
+
 # Check whether any acceleration session is actually active
 has_active="0"
 if [ "$cat_phone" = "1" ] || [ "$cat_pc" = "1" ] || [ "$cat_game" = "1" ] || [ "$cat_unknown" = "1" ]; then
 	has_active="1"
-elif [ -n "$tun" ]; then
+elif [ -n "$tun" ] || [ -n "$nft_boosted" ]; then
 	has_active="1"
 elif [ -s "$CORE_CONF" ] && command -v jq >/dev/null 2>&1; then
 	cnt="$(jq -r '(.acceleration // []) | length' "$CORE_CONF" 2>/dev/null)"
 	[ -n "$cnt" ] && [ "$cnt" -gt 0 ] 2>/dev/null && has_active="1"
 fi
 
-# Boosted LAN device IPs from Leigod's target_* ipsets (only while running & active)
+# Boosted LAN device IPs (only while running & active)
 boosted=""
-if [ -n "$ours" ] && [ "$has_active" = "1" ] && command -v ipset >/dev/null 2>&1; then
+if [ -n "$ours" ] && [ "$has_active" = "1" ]; then
 	boosted="$({
-		for s in target_PC target_Phone target_Game target_Other; do
-			ipset list "$s" 2>/dev/null | awk '
-				/^Members:/ { m = 1; next }
-				m && /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/ { print $1 }
-			'
-		done
+		[ -n "$nft_boosted" ] && printf '%s\n' $nft_boosted
+		if command -v ipset >/dev/null 2>&1; then
+			for s in target_PC target_Phone target_Game target_Other; do
+				ipset list "$s" 2>/dev/null | awk '
+					/^Members:/ { m = 1; next }
+					m && /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/ { print $1 }
+				'
+			done
+		fi
 	} | sort -u | tr '\n' ' ')"
 	boosted="${boosted% }"
 fi
 
-# Live fwmarks used by Leigod (read from mangle/GAMEACC and ip rules pointing to tun_*)
+# Live fwmarks used by Leigod (nftables inet tproxy_table, iptables mangle/GAMEACC, and ip rules)
 marks=""
 if [ -n "$ours" ]; then
 	marks="$({
+		if [ -n "$nft_dump" ]; then
+			printf '%s\n' "$nft_dump" | awk '
+				/meta mark set/ {
+					for (i = 1; i <= NF; i++) {
+						if ($i == "set" && $(i-1) == "mark") {
+							m = tolower($(i+1))
+							if (m ~ /^0x[0-9a-f]+$/) {
+								sub(/^0x0+/, "0x", m)
+								if (m == "0x") m = "0x0"
+								print m
+							} else if (m ~ /^[0-9]+$/) print m
+						}
+					}
+				}
+			'
+		fi
 		iptables-save -t mangle 2>/dev/null | awk '
 			/^-A GAMEACC / && /--set-xmark|--set-mark/ {
 				for (i = 1; i <= NF; i++) {
 					if ($i == "--set-xmark" || $i == "--set-mark") {
 						split($(i + 1), a, "/")
-						if (a[1] ~ /^0x[0-9a-fA-F]+$/ || a[1] ~ /^[0-9]+$/) print tolower(a[1])
+						m = tolower(a[1])
+						if (m ~ /^0x[0-9a-f]+$/) {
+							sub(/^0x0+/, "0x", m)
+							if (m == "0x") m = "0x0"
+							print m
+						} else if (m ~ /^[0-9]+$/) print m
 					}
 				}
 			}
@@ -122,13 +217,21 @@ if [ -n "$ours" ]; then
 			/fwmark/ && /lookup/ {
 				m = ""; t = ""
 				for (i = 1; i <= NF; i++) {
-					if ($i == "fwmark") { split($(i + 1), a, "/"); m = a[1] }
+					if ($i == "fwmark") {
+						split($(i + 1), a, "/")
+						m = tolower(a[1])
+						if (m ~ /^0x[0-9a-f]+$/) { sub(/^0x0+/, "0x", m); if (m == "0x") m = "0x0" }
+					}
 					if ($i == "lookup") t = $(i + 1)
 				}
 				if (m != "" && t != "") print m, t
 			}
 		' | while read -r fm tbl; do
-			ip -4 route show table "$tbl" 2>/dev/null | grep -q 'dev tun_' && echo "$fm"
+			if [ "$fm" = "0x99" ] && { [ "$tbl" = "100" ] || [ "$tbl" = "99" ]; }; then
+				echo "$fm"
+			elif ip -4 route show table "$tbl" 2>/dev/null | grep -q 'dev tun_'; then
+				echo "$fm"
+			fi
 		done
 	} | sort -u | tr '\n' ' ')"
 	marks="${marks% }"
@@ -164,6 +267,7 @@ nft list table inet UA3F >/dev/null 2>&1 && ua3f="1"
 echo "ours=$ours"
 echo "foreign=$foreign"
 echo "mode=$mode"
+echo "backend=$backend"
 echo "web_port=$web_port"
 echo "upnp=$upnp"
 echo "active=$has_active"

@@ -58,6 +58,11 @@ function act_status()
 
     e.mode    = det:match("mode=([%w%-]*)")
     if e.mode == "" then e.mode = nil end
+    e.backend = det:match("backend=([%w%-]*)")
+    if e.backend == "" then e.backend = nil end
+    if e.mode and e.backend then
+        e.mode = e.mode .. " / " .. e.backend
+    end
 
     e.web_port = det:match("web_port=1") ~= nil
     e.upnp = det:match("upnp=1") ~= nil
