@@ -24,8 +24,8 @@ A standard modern OpenWrt LuCI integration (`htdocs` JS view + `rpcd` ubus backe
   - Uses `acc-gw.router`'s native `inet tproxy_table` with automatic `backend` detection (`nftables` / `iptables`) and TUN mode fallback.
   - Built-in [`leigod-watchdog`](luci-app-leigod-acc/root/usr/libexec/leigod/leigod-watchdog) seeds and guards RFC1918/link-local `throw` routes in TProxy policy routing tables (`100` / `99`), preventing Linux 6.x `fib_validate_source` martian drops, and auto-cleans stranded `target_*` / `direct_*` ipset entries in TUN mode.
 - **Unified multi-proxy coexistence engine** ([docs/coexistence.md](docs/coexistence.md)): one data-driven nftables engine (`leigod-sync` + `leigod-sync.d/`) for **OpenClash** (including `openclash_dns_redirect` exemption), **Nikki, HomeProxy, SSR+ and UA3F**, supporting both **Split traffic (`cooperative`)** and **Whole-device bypass (`bypass`)** without editing or restarting the proxy.
-- **Fixed daily scheduled pause**: reads credentials securely from UCI at runtime (never putting passwords into crontab), formats JSON safely with `jq`, and provides a one-click **Pause now** RPC button in LuCI.
-- **Live status panel & LAN device classification**: live `poll` status panel via `ubus call luci.leigod status` showing service readiness, mode/backend, per-category acceleration state, boosted devices, fwmarks and proxy coexistence chips, alongside per-MAC LAN device classification.
+- **Fixed daily scheduled pause**: reads credentials securely from UCI at runtime (never putting passwords into crontab), formats JSON safely with `jq`, and provides a one-click **Pause now** RPC button in LuCI when scheduled pause is enabled.
+- **Live status panel & LAN device classification**: live `poll` status panel via `ubus call luci.leigod status` showing service readiness, mode/backend, per-category acceleration state, boosted devices (with DHCP hostname resolution), active relay nodes/latency/loss, Leigod rate limits, live proxy route speed, fwmarks and proxy coexistence chips, alongside per-MAC LAN device classification.
 - **English and Simplified Chinese UI**, bundled directly in the main package.
 
 ---
@@ -100,8 +100,25 @@ apk add luci-i18n-base-zh-cn        # OpenWrt 25.12+ / Snapshot
 
 ---
 
-## Credits
+## References & Credits
 
-- Architecture & coexistence engine adapted from [xiaodoudou/luci-app-uugamebooster](https://github.com/xiaodoudou/luci-app-uugamebooster).
-- Leigod OpenWrt integration reference: [miaoermua/luci-app-leigod-acc](https://github.com/miaoermua/luci-app-leigod-acc) and [coolsnowwolf/lede](https://github.com/coolsnowwolf/lede).
-- Proprietary `acc-gw` binary belongs to Leigod (雷神网络技术有限公司) and is never redistributed in this repository.
+- **[xiaodoudou/luci-app-uugamebooster](https://github.com/xiaodoudou/luci-app-uugamebooster)** — Base project architecture, `procd` lifecycle design, `route-check` diagnostic script, and the unified multi-proxy `nftables` coexistence engine (`leigod-sync`).
+- **[miaoermua/luci-app-leigod-acc](https://github.com/miaoermua/luci-app-leigod-acc)** — Leigod router plugin OpenWrt reference (`/etc/config/accelerator` schema, `acc` service conventions, device categories, and scheduled pause API).
+- **[coolsnowwolf/lede](https://github.com/coolsnowwolf/lede)** — Upstream OpenWrt LEDE integration heritage for `luci-app-leigod-acc`.
+- **Coexistence target projects**:
+  - [vernesong/OpenClash](https://github.com/vernesong/OpenClash)
+  - [nikkinikki-org/OpenWrt-nikki](https://github.com/nikkinikki-org/OpenWrt-nikki)
+  - [immortalwrt/homeproxy](https://github.com/immortalwrt/homeproxy)
+  - [fw867/helloworld](https://github.com/fw867/helloworld) (SSR+)
+  - [Zxilly/UA3F](https://github.com/Zxilly/UA3F)
+- **Official runtime bundle**: `acc-gw.router.<arch>` and `ipdatacloud_country.xdb` are developed and distributed by **Leigod (武汉雷神网络技术有限公司)** and fetched on demand directly from Leigod's official servers.
+
+---
+
+## Disclaimer / 免责声明
+
+- **Independent open-source wrapper**: This repository is an unofficial, community-maintained OpenWrt LuCI integration licensed under [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0). It is **not** affiliated with, endorsed by, or maintained by **Leigod (武汉雷神网络技术有限公司)** or any of the referenced proxy/upstream projects.
+- **No proprietary binary redistribution**: No proprietary binaries (`acc-gw.router.*`, `ipdatacloud_country.xdb`), relay tokens, or account credentials are included or redistributed in this repository. All trademarks, logos, and proprietary binaries belong to their respective owners.
+- **Compliance & account behavior**: Acceleration routing, node selection, bandwidth/rate limits, and account billing/pausing are controlled by Leigod's official engine and cloud servers. Users are solely responsible for complying with Leigod's Terms of Service and applicable local laws and regulations.
+- **Provided "AS IS"**: This software is provided **"AS IS"**, without warranty of any kind, express or implied. The authors and contributors shall not be held liable for any network disruption, firewall/routing conflict, account billing loss, or direct/indirect damages resulting from the use of this project.
+- **中文说明**：本项目为基于 Apache-2.0 协议的第三方开源 LuCI 封装，与雷神（武汉雷神网络技术有限公司）及上述参考项目无任何官方关联；仓库不包含也不分发任何雷神官方闭源二进制文件或账号凭证。加速器节点分配、限速策略与时长计费均由雷神官方服务端及客户端控制；使用本插件造成的网络异常、规则冲突或计费问题需由使用者自行评估并承担责任，请勿用于任何违反当地法律法规或服务条款的用途。
