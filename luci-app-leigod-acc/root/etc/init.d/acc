@@ -28,6 +28,12 @@ log() {
 }
 
 map_arch() {
+	local forced
+	forced=$(uci -q get accelerator.base.arch_force || true)
+	case "$forced" in
+		amd64|arm64|arm|mipsel) echo "$forced"; return 0 ;;
+		mipsle)                 echo "mipsel"; return 0 ;;
+	esac
 	case "$(uname -m)" in
 		x86_64)               echo "amd64" ;;
 		aarch64|aarch64_be)   echo "arm64" ;;
